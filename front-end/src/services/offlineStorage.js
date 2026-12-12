@@ -162,22 +162,15 @@ export async function saveOfflineReading(reading) {
   if (!reading || typeof reading.device_reading_id !== 'string' || !UUID_RE.test(reading.device_reading_id)) {
     throw new Error('Offline reading must have a valid device_reading_id UUID.');
   }
-  const rawAdc = Number(reading.raw_adc ?? reading.turbidity_value);
-  const ntuCalibrated = reading.ntu_calibrated === true;
   const ntuValue = normalizeNtuValue(reading.ntu_value);
-  const ntuEstimate = normalizeNtuValue(reading.ntu_estimate);
-  const ntuEstimated = reading.ntu_estimated === true;
   const waterStatus = reading.water_status || 'Uncalibrated';
-  if (!Number.isInteger(rawAdc) || rawAdc < 0 || rawAdc > 4095
-      || (ntuCalibrated && ntuValue === null)
-      || (!ntuCalibrated && reading.ntu_value !== null && reading.ntu_value !== undefined)
-      || (ntuEstimated && ntuEstimate === null)
-      || (!ntuEstimated && reading.ntu_estimate !== null && reading.ntu_estimate !== undefined)
+  if (ntuValue === null
       || !WATER_STATUSES.has(waterStatus)
       || typeof reading.created_at !== 'string'
       || !Number.isFinite(Date.parse(reading.created_at))) {
-    throw new Error('Offline reading must contain a valid 12-bit ADC value and an explicitly valid calibration state.');
+    throw new Error('Offline reading must contain a valid NTU measurement and timestamp.');
   }
+
   return serialize(async () => {
     const current = await readDeviceRows(READINGS_KEY, deviceId);
     const existingIndex = current.findIndex(
@@ -185,12 +178,17 @@ export async function saveOfflineReading(reading) {
     );
     if (existingIndex >= 0) {
       const existing = current[existingIndex];
-      if (Number.isInteger(existing.raw_adc ?? existing.turbidity_value)
-          || normalizeNtuValue(existing.ntu_value) !== null) return current;
+      if (normalizeNtuValue(existing.ntu_value) !== null) return current;
       const restored = current.map((item, index) => (
         index === existingIndex
-          ? { ...item, raw_adc: rawAdc, turbidity_value: rawAdc, ntu_value: ntuCalibrated ? ntuValue : null,
-            ntu_calibrated: ntuCalibrated, ntu_estimate: ntuEstimated ? ntuEstimate : null, ntu_estimated: ntuEstimated, water_status: waterStatus, synced: false, synced_at: null }
+          ? {
+              ...item,
+              ntu_value: ntuValue,
+              ntu_calibrated: reading.ntu_calibrated === true,
+              water_status: waterStatus,
+              synced: false,
+              synced_at: null,
+            }
           : item
       ));
       await writeDeviceRows(READINGS_KEY, deviceId, restored);
@@ -198,17 +196,11 @@ export async function saveOfflineReading(reading) {
     }
 
     const record = {
-      id: reading.id || `wifi-ap:${reading.device_reading_id}`,
+      id: reading.id || `offline:${reading.device_reading_id}`,
       device_reading_id: reading.device_reading_id,
       device_id: deviceId,
-      turbidity_value: rawAdc,
-      raw_adc: rawAdc,
-      sensor_voltage: reading.sensor_voltage ?? null,
-      ntu_value: ntuCalibrated ? ntuValue : null,
-      ntu_calibrated: ntuCalibrated,
-      ntu_estimate: ntuEstimated ? ntuEstimate : null,
-      ntu_estimated: ntuEstimated,
-      clarity_percentage: reading.clarity_percentage ?? null,
+      ntu_value: ntuValue,
+      ntu_calibrated: reading.ntu_calibrated === true,
       water_status: waterStatus,
       created_at: reading.created_at,
       data_source: 'physical_sensor',
@@ -308,7 +300,7 @@ export async function queryOfflineRepresentativeReadings({ deviceId, from, to, m
       return Number.isFinite(time) && time >= fromMs && time <= toMs;
     })
     .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
-  return selectRepresentativeSensorReadings(filtered, maxPoints, 'turbidity_value', 4095);
+  return selectRepresentativeSensorReadings(filtered, maxPoints, 'ntu_value', 3000);
 }
 
 // ---- Offline Filtration Cycles ----
