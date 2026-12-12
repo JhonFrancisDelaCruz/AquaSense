@@ -35,12 +35,15 @@ export async function getFiltrationCycles({ deviceId, preferOffline = false } = 
   if (preferOffline || !supabase) return localCycles;
   try {
     const { data, error } = await supabase.from('filtration_cycles')
-      .select('id, device_id, cycle_number, start_operation_id, completion_operation_id, cancellation_operation_id, started_at, completed_at, cancelled_at, initial_turbidity, final_turbidity, status, created_at')
+      .select('id, device_id, cycle_number, start_operation_id, completion_operation_id, cancellation_operation_id, started_at, completed_at, cancelled_at, initial_turbidity, final_turbidity, measurement_unit, status, created_at')
       .eq('device_id', scopedDeviceId)
       .order('started_at', { ascending: false })
       .limit(1000);
     if (error) throw error;
-    const cloudCycles = (data || []).map((cycle) => ({ ...cycle, measurement_unit: 'ntu' }));
+    const cloudCycles = (data || []).map((cycle) => ({
+      ...cycle,
+      measurement_unit: cycle.measurement_unit === 'ntu' ? 'ntu' : 'legacy_unknown',
+    }));
     await cacheCloudCycles(scopedDeviceId, cloudCycles);
     const refreshedLocalCycles = await getOfflineCycles(scopedDeviceId);
     return mergeCycles(cloudCycles, refreshedLocalCycles, scopedDeviceId);
