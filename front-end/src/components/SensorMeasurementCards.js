@@ -37,6 +37,28 @@ export default function SensorMeasurementCards({ reading }) {
           </View>
           <Badge text={waterStatus} tone={statusTone} />
         </View>
+        <View
+          accessibilityRole="progressbar"
+          accessibilityLabel="Water clarity progress"
+          accessibilityValue={{ min: 0, max: 100, now: clarity ?? 0 }}
+          style={[styles.progressTrack, { backgroundColor: palette.softSurface }]}
+        >
+          <View
+            style={[
+              styles.progressFill,
+              {
+                width: `${clarity ?? 0}%`,
+                backgroundColor: waterStatus === 'Good'
+                  ? palette.success
+                  : waterStatus === 'Warning'
+                    ? palette.warning
+                    : waterStatus === 'Poor'
+                      ? palette.danger
+                      : palette.mutedText,
+              },
+            ]}
+          />
+        </View>
         <Text style={[styles.caption, { color: palette.mutedText }]}>
           {ntu === null ? 'Waiting for a valid turbidity estimate from the ESP32.'
             : 'NTU is an estimate. Water status is based on your calibrated clarity percentage.'}
@@ -57,5 +79,7 @@ const styles = StyleSheet.create({
   clarityRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 12, paddingTop: 10, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: '#80808055' },
   clarityLabel: { fontSize: 11 },
   clarityValue: { fontSize: 20, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  progressTrack: { height: 8, width: '100%', borderRadius: 99, overflow: 'hidden', marginTop: 10 },
+  progressFill: { height: '100%', borderRadius: 99 },
   caption: { fontSize: 11, lineHeight: 16, marginTop: 8 },
 });
