@@ -134,9 +134,13 @@ export function selectRepresentativeSensorReadings(
 }
 
 export function selectRepresentativeNtuReadings(readings, maxPoints = 60) {
-  const calibratedReadings = (Array.isArray(readings) ? readings : [])
-    .filter((reading) => normalizeCalibratedNtuValue(reading) !== null);
-  return selectRepresentativeSensorReadings(calibratedReadings, maxPoints, 'ntu_value', 3000);
+  const ntuReadings = (Array.isArray(readings) ? readings : [])
+    .map((reading) => {
+      const ntu = normalizeCalibratedNtuValue(reading);
+      return ntu === null ? null : { ...reading, ntu_value: ntu };
+    })
+    .filter(Boolean);
+  return selectRepresentativeSensorReadings(ntuReadings, maxPoints, 'ntu_value', 3000);
 }
 
 export function isSensorReadingStale(reading, nowMs = Date.now()) {
