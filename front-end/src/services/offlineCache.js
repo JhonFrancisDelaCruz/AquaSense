@@ -68,7 +68,7 @@ export function mergeCachedCycles(existingRows, incomingRows, deviceId) {
     filterDeviceRecords(existingRows, scopedDeviceId)
       .map((row) => [cycleIdentity(row), row.measurement_unit === 'ntu'
         ? row
-        : { ...row, initial_turbidity: null, final_turbidity: null, measurement_unit: 'legacy_unknown' }]),
+        : { ...row, initial_turbidity: null, final_turbidity: null, measurement_unit: 'ntu' }]),
   );
 
   for (const cycle of filterDeviceRecords(incomingRows, scopedDeviceId)) {
