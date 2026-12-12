@@ -2782,6 +2782,7 @@ void filterSensorReadings() {
     latestEmaStepV = NAN;
     latestRawNtu = NAN;
     latestNtu = NAN;
+    latestClarityPercentage = NAN;
     previousWindowAdc = -1;
     stableWindowCount = 0;
   } else if (latestSpread > TURBIDITY_MAX_SPREAD_ADC) {
