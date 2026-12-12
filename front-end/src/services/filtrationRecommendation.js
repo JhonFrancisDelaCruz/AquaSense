@@ -1,5 +1,4 @@
 import { normalizeDeviceId } from './deviceScope.js';
-import { normalizeAdcValue, validateSensorCalibration } from './sensorCalibrationMath.js';
 import { getValidCompletedCycles } from './filtrationCycleRecords.js';
 
 function unavailable(reason) {
@@ -129,7 +128,6 @@ export function estimateCycleRecommendation({
  * @param {{
  *   deviceId?: string|null,
  *   cycles?: Array<{id?: string, device_id?: string, status?: string, final_turbidity?: number|null, completed_at?: string}>,
- *   calibration?: {clear_reference_adc?: number|null, cloudy_reference_adc?: number|null, clear_threshold_adc?: number|null, cloudy_threshold_adc?: number|null}|null
  * }} options
  */
 export function estimateNtuCycleRecommendation({ deviceId, cycles = [] } = {}) {
