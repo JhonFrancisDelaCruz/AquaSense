@@ -115,6 +115,7 @@ export default function HistoryScreen() {
     >
       <View style={styles.header}>
         <View>
+          <Text style={[styles.brandKicker, { color: palette.primary }]}>AQUASENSE</Text>
           <Text style={[styles.title, { color: palette.textStrong }]}>History</Text>
           <Text style={[styles.subtitle, { color: palette.mutedText }]}>{readings.length} saved readings</Text>
         </View>
@@ -175,7 +176,8 @@ const styles = StyleSheet.create({
   screen: { flex: 1 },
   content: { paddingBottom: 100 },
   header: { marginHorizontal: 14, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  title: { fontSize: 24, fontWeight: '700' },
+  brandKicker: { fontSize: 9, lineHeight: 13, fontWeight: '800', letterSpacing: 1.5, marginBottom: 3 },
+  title: { fontSize: 24, fontWeight: '700', letterSpacing: -0.35 },
   subtitle: { fontSize: 11, marginTop: 3 },
   clearButton: { paddingHorizontal: 13, paddingVertical: 8, borderWidth: 1, borderRadius: 9 },
   clearText: { fontSize: 12, fontWeight: '700' },
