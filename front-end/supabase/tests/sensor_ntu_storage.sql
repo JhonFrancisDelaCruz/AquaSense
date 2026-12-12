@@ -1,6 +1,6 @@
 begin;
 
-select plan(7);
+select plan(8);
 
 select ok(
   exists (
@@ -52,6 +52,15 @@ select ok(
       and column_name in ('initial_turbidity', 'final_turbidity')
   ),
   'filtration cycle snapshots retain NTU values'
+);
+
+select ok(
+  exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'filtration_cycles'
+      and column_name = 'measurement_unit'
+  ),
+  'filtration cycle snapshots declare their measurement unit'
 );
 
 select * from finish();
