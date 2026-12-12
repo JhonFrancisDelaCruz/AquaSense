@@ -2816,24 +2816,25 @@ void filterSensorReadings() {
     stableWindowCount = nextStableWindowCount;
     previousWindowAdc = latestAdc;
     latestValid = stableWindowCount >= TURBIDITY_STABILITY_WINDOWS;
+    latestClarityPercentage = latestValid
+      ? clarityPercentageFromAdc(latestAdc, CLARITY_CLEAR_REFERENCE_ADC, CLARITY_CLOUDY_REFERENCE_ADC)
+      : NAN;
     if (latestValid) {
       invalidWhy = "OK";
-      latestStatusStr = classifyWaterQuality(latestFilteredSensorV);
+      latestStatusStr = classifyWaterQuality(latestClarityPercentage);
     } else {
       invalidWhy = "STABILIZING";
       latestStatusStr = "STABILIZING";
     }
   }
 
-  // NTU is calculated on the ESP32 only. ADC and voltage remain internal.
+  // NTU is an estimate; clarity percentage drives the Good/Warning/Poor indicator.
+  // ADC and voltage remain internal and are not displayed.
   latestRawNtu = latestValid
     ? calculateNTU(latestSensorV, TURBIDITY_V_CLEAR_VOLTS)
     : NAN;
   latestNtu = latestValid
     ? calculateNTU(latestFilteredSensorV, TURBIDITY_V_CLEAR_VOLTS)
-    : NAN;
-  latestClarityPercentage = latestValid
-    ? clarityPercentageFromAdc(latestAdc, CLARITY_CLEAR_REFERENCE_ADC, CLARITY_CLOUDY_REFERENCE_ADC)
     : NAN;
   const char* calculationStatus = isValidCleanWaterVoltage(TURBIDITY_V_CLEAR_VOLTS)
     ? "ready" : "reference_invalid";
@@ -2854,12 +2855,15 @@ void filterSensorReadings() {
 
 // ===================== CLASSIFICATION =====================
 
-const char* classifyWaterQuality(float sensorVoltage) {
+const char* classifyWaterQuality(float clarityPercentage) {
   if (!latestValid) return invalidWhy;
-  if (!std::isfinite(sensorVoltage)) return "Uncalibrated";
-  // Relative status bands based on the user's measured sensor-voltage samples.
-  if (sensorVoltage >= TURBIDITY_GOOD_MIN_VOLTS) return "Good";
-  if (sensorVoltage > TURBIDITY_POOR_MAX_VOLTS) return "Warning";
+  if (!std::isfinite(clarityPercentage) ||
+      clarityPercentage < 0.0f || clarityPercentage > 100.0f) {
+    return "Uncalibrated";
+  }
+  // Relative clarity indicator thresholds; these are not drinking-water standards.
+  if (clarityPercentage >= TURBIDITY_CLARITY_GOOD_MIN_PERCENT) return "Good";
+  if (clarityPercentage >= TURBIDITY_CLARITY_WARNING_MIN_PERCENT) return "Warning";
   return "Poor";
 }
 
