@@ -4,11 +4,11 @@ This runbook records the current setup and deployment state as of 2026-12-11.
 
 - The linked production Supabase project was inspected directly.
 - All 34 local migration filenames match the 34 recorded production migration versions; there are no local-only or remote-only migration versions.
-- The sensor measurement columns, raw-ADC-preserving offline-sync RPC, owner-only claim/RLS changes, QR claim hardening, profile cleanup, and existing-device MQTT binding are applied.
+- The NTU-only sensor-reading schema and offline-sync RPC, owner-only claim/RLS changes, QR claim hardening, profile cleanup, and existing-device MQTT binding are tracked in the project migrations.
 - Active Edge Function versions: receive-sensor-data v16, receive-mqtt-sensor-data v4, and sync-offline-data v3. Other existing functions remain active at their previously deployed versions.
 - Production currently has one device, one unexpired QR claim token, one enabled MQTT binding, zero owners, and zero sensor readings. The ownerless state is intentional until the customer account completes QR/PIN claim.
 - New readings contain only the numeric NTU value calculated by ESP32 firmware. ADC and voltage are internal firmware values and are not transmitted or stored. App charts and history display the same `ntu_value` saved by Supabase.
-- The app graph now plots the raw sensor signal using a minimum 400-count adaptive y-axis window; it labels the series generically as Signal, not ADC or NTU.
+- The app graph plots firmware-calculated NTU. Monitoring cards, history, water status, clarity progress, and filtration-cycle estimates use the same NTU measurement.
 - The cycle authorization private signing key still requires a valid Supabase Edge Function secret. The previous ADMIN_SIGNING_KEY_INVALID error cannot be cleared by code deployment alone; follow the key setup section below.
 - The Expo app has not yet been rebuilt, the firmware has not been compiled/flashed in this deployment session, and physical sensor calibration/E2E validation remain outstanding.
 
