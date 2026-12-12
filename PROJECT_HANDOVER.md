@@ -7,7 +7,7 @@ Last updated: 2026-12-11
 The source repository and linked production Supabase project have been inspected and reconciled.
 
 - Repository: JhonFrancisDelaCruz/Water-Filtration, branch main.
-- All 34 local migration filenames match the 34 production migration records. There are no local-only or remote-only migration versions.
+- All 35 local migration filenames match the 35 production migration records. There are no local-only or remote-only migration versions.
 - Production schema migrations for NTU-only sensor readings, offline sync, owner-only access, one-device-per-owner, QR claim hardening, profile cleanup, and MQTT binding are tracked in the project migrations.
 - Active Edge Functions: receive-sensor-data v16, receive-mqtt-sensor-data v4, sync-offline-data v3, authorize-ble-admin v3, enroll-device v3, list-assigned-devices v3, claim-device v1, manage-filtration-cycle v2.
 - Production inventory: one active device, one unexpired unconsumed QR claim token, one enabled MQTT binding, zero owners, and zero sensor readings. The device remains ownerless until the user completes the authenticated QR or BLE PIN claim.
