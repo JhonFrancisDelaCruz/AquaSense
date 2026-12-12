@@ -184,7 +184,6 @@ export async function saveOfflineReading(reading) {
           ? {
               ...item,
               ntu_value: ntuValue,
-              ntu_calibrated: reading.ntu_calibrated === true,
               water_status: waterStatus,
               synced: false,
               synced_at: null,
@@ -200,7 +199,6 @@ export async function saveOfflineReading(reading) {
       device_reading_id: reading.device_reading_id,
       device_id: deviceId,
       ntu_value: ntuValue,
-      ntu_calibrated: reading.ntu_calibrated === true,
       water_status: waterStatus,
       created_at: reading.created_at,
       data_source: 'physical_sensor',
