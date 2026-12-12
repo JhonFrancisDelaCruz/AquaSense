@@ -15,6 +15,11 @@ export function normalizeNtuValue(value) {
   return ntu !== null && ntu >= 0 && ntu <= MAX_SENSOR_NTU ? ntu : null;
 }
 
+export function clarityPercentageFromNtu(value) {
+  const ntu = normalizeNtuValue(value);
+  return ntu === null ? null : Math.max(0, Math.min(100, 100 * (1 - ntu / MAX_SENSOR_NTU)));
+}
+
 export function normalizeClarityPercentage(value) {
   const percentage = parseFiniteValue(value);
   return percentage !== null && percentage >= 0 && percentage <= 100
