@@ -206,10 +206,14 @@ export async function cancelFiltrationCycle(cycleId, {
 }
 
 export function cycleChange(cycle) {
-  if (cycle.initial_turbidity == null || cycle.final_turbidity == null) return null;
+  if (cycle.measurement_unit !== 'ntu'
+      || cycle.initial_turbidity == null || cycle.final_turbidity == null) return null;
   const initial = Number(cycle.initial_turbidity);
   const final = Number(cycle.final_turbidity);
-  return Number.isFinite(initial) && Number.isFinite(final) ? final - initial : null;
+  if (!Number.isFinite(initial) || !Number.isFinite(final)
+      || initial < 0 || final < 0 || initial > 3000 || final > 3000) return null;
+  // Positive values mean turbidity decreased during the cycle.
+  return initial - final;
 }
 
 export function cycleDurationMs(cycle) {
