@@ -11,12 +11,8 @@ const MAX_SEEN_IDS = 1000;
 function mapReading(row, deviceId) {
   if (!row || !matchesDevice(row, deviceId) || row.data_source !== 'physical_sensor') return null;
   const ntuValue = normalizeNtuValue(row.ntu_value);
+  if (ntuValue === null) return null;
   const clarityPercentage = normalizeClarityPercentage(row.clarity_percentage);
-  const adcValue = row.turbidity_value ?? row.raw_adc ?? row.adc;
-  const validAdc = adcValue !== null && adcValue !== undefined && adcValue !== ''
-    && Number.isInteger(Number(adcValue)) && Number(adcValue) >= 0 && Number(adcValue) <= 4095;
-  // Keep physical ADC readings even when firmware NTU and stored clarity are absent.
-  if (ntuValue === null && clarityPercentage === null && !validAdc) return null;
   const timestamp = Date.parse(row.created_at);
   if (!Number.isFinite(timestamp)) return null;
 
