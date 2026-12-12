@@ -179,7 +179,7 @@ export default function SettingsScreen({ onOpenAbout }) {
       <View style={[styles.card, { backgroundColor: palette.card, borderColor: palette.border }]}>
         <View style={styles.row}>
           <View style={[styles.iconWrap, { backgroundColor: palette.softSurface }]}>
-            <Icon name="palette" size={19} color={palette.primary} />
+            <Icon name="sliders" size={19} color={palette.primary} />
           </View>
           <View style={styles.flex}>
             <Text style={[styles.cardTitle, { color: palette.textStrong }]}>Appearance</Text>
@@ -222,7 +222,7 @@ export default function SettingsScreen({ onOpenAbout }) {
           <Text style={[styles.cardTitle, { color: palette.textStrong }]}>About AquaSense</Text>
           <Text style={[styles.description, { color: palette.mutedText }]}>Research project, system details, and app version.</Text>
         </View>
-        <Icon name="chevron-right" size={19} color={palette.mutedText} />
+        <Icon name="chevronRight" size={19} color={palette.mutedText} />
       </Pressable>
     </ScrollView>
   );
