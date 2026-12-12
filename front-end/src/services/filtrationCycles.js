@@ -40,7 +40,7 @@ export async function getFiltrationCycles({ deviceId, preferOffline = false } = 
       .order('started_at', { ascending: false })
       .limit(1000);
     if (error) throw error;
-    const cloudCycles = data || [];
+    const cloudCycles = (data || []).map((cycle) => ({ ...cycle, measurement_unit: 'ntu' }));
     await cacheCloudCycles(scopedDeviceId, cloudCycles);
     const refreshedLocalCycles = await getOfflineCycles(scopedDeviceId);
     return mergeCycles(cloudCycles, refreshedLocalCycles, scopedDeviceId);
@@ -98,6 +98,7 @@ export async function startFiltrationCycle({
     cancelled_at: null,
     initial_turbidity: latestTurbidity ?? null,
     final_turbidity: null,
+    measurement_unit: 'ntu',
     status: 'in_progress',
     source_mode: 'wifi_ap_offline',
     synced: false,
