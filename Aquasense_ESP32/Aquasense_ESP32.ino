@@ -397,8 +397,9 @@ void setup() {
   savedPassword = prefs.getString("password", "");
   rgbMuddyAdcThreshold = prefs.getUShort("rgb_muddy", CLARITY_CLOUDY_REFERENCE_ADC);
   rgbClearAdcThreshold = prefs.getUShort("rgb_clear", CLARITY_CLEAR_REFERENCE_ADC);
-  // Migrate the previous factory calibration once, while preserving user-calibrated values.
-  if (rgbMuddyAdcThreshold == 800 && rgbClearAdcThreshold == 1242) {
+  // Migrate the old factory reference (800/1242) to the measured clear-water
+  // range for this ESP32-S3 setup. Keep other user-captured calibration pairs.
+  if (rgbMuddyAdcThreshold == 800 && rgbClearAdcThreshold >= 1200) {
     rgbMuddyAdcThreshold = CLARITY_CLOUDY_REFERENCE_ADC;
     rgbClearAdcThreshold = CLARITY_CLEAR_REFERENCE_ADC;
     prefs.putUShort("rgb_muddy", rgbMuddyAdcThreshold);
