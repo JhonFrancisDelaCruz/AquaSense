@@ -81,6 +81,7 @@ Deno.test("cycle cannot reuse its start operation ID as a completion", () => {
     cancelled_at: null,
     initial_turbidity: 123.4,
     final_turbidity: 100.25,
+    measurement_unit: 'ntu',
   };
   assert(isValidCycle(validCycle), "distinct valid operation IDs and NTU snapshots should pass");
 });
