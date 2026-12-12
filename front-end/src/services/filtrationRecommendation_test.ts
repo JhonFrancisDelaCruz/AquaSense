@@ -38,6 +38,7 @@ function completedCycles(values: number[], ownerDeviceId = deviceId) {
     started_at: new Date(Date.UTC(2026, 0, index + 1)).toISOString(),
     status: "completed",
     final_turbidity: ntu,
+    measurement_unit: 'ntu',
     completed_at: new Date(Date.UTC(2026, 0, index + 1, 1)).toISOString(),
   }));
 }
