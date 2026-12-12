@@ -4,7 +4,8 @@ import Button from './Button';
 import Card from './Card';
 import { useThemedDialog } from './ThemedDialog';
 import { getColors, useTheme } from '../constants/theme';
-import { estimateAdcCycleRecommendation } from '../services/filtrationRecommendation';
+import { estimateNtuCycleRecommendation } from '../services/filtrationRecommendation';
+import { normalizeCalibratedNtuValue } from '../services/ntuMeasurements';
 import {
   getFiltrationCycles,
   startFiltrationCycle,
@@ -21,13 +22,6 @@ import {
 import { classifyDataError } from '../services/networkErrors';
 
 const MAX_VISIBLE_STEPS = 5;
-
-function getRawAdc(reading) {
-  const rawValue = reading?.raw_adc ?? reading?.turbidity_value ?? reading?.adc;
-  const adc = rawValue === null || rawValue === undefined || rawValue === ''
-    ? NaN : Number(rawValue);
-  return Number.isInteger(adc) && adc >= 0 && adc <= 4095 ? adc : null;
-}
 
 function getVisibleStepNumbers(totalSteps, focusStep) {
   const total = Math.max(totalSteps || 0, focusStep || 0);
@@ -48,7 +42,6 @@ export default function FiltrationCycleSection() {
     isOwner,
     activeDeviceId,
     activeLatest,
-    sensorCalibration,
   } = useAquasense();
   const { activeDevice } = useDevice();
   const [cycles, setCycles] = useState([]);
@@ -140,24 +133,23 @@ export default function FiltrationCycleSection() {
   const configuredRemaining = passTarget === null
     ? null
     : calculateRemainingCycles(passTarget, completed.length);
-  const adcRecommendation = estimateAdcCycleRecommendation({
+  const ntuRecommendation = estimateNtuCycleRecommendation({
     deviceId: activeDeviceId,
     cycles: completed,
-    calibration: sensorCalibration,
   });
-  const hasSensorEstimate = adcRecommendation.status === 'estimated'
-    || adcRecommendation.status === 'target_reached';
-  const estimatedTarget = hasSensorEstimate ? adcRecommendation.recommendedTotalCycles : null;
+  const hasSensorEstimate = ntuRecommendation.status === 'estimated'
+    || ntuRecommendation.status === 'target_reached';
+  const estimatedTarget = hasSensorEstimate ? ntuRecommendation.recommendedTotalCycles : null;
   const displayTarget = estimatedTarget ?? passTarget;
   const remainingPasses = hasSensorEstimate
-    ? adcRecommendation.estimatedRemainingCycles
+    ? ntuRecommendation.estimatedRemainingCycles
     : configuredRemaining;
   const lastRecordedPass = visibleCycles.reduce((maximum, cycle) => {
     const number = Number(cycle.cycle_number);
     return Number.isSafeInteger(number) && number > maximum ? number : maximum;
   }, 0);
   const nextPassNumber = lastRecordedPass + 1;
-  const targetReached = (adcRecommendation.status === 'target_reached'
+  const targetReached = (ntuRecommendation.status === 'target_reached'
     || (estimatedTarget === null && configuredRemaining === 0))
     && !activeCycle && !hasInvalidActiveCycle;
   const focusStep = activeCycle
@@ -258,7 +250,7 @@ export default function FiltrationCycleSection() {
       isOwner,
       offlineMode: offlineModeEnabled || connectionMode !== 'wifi_online',
       keepConnected: false,
-      latestTurbidity: getRawAdc(activeLatest),
+      latestTurbidity: normalizeCalibratedNtuValue(activeLatest),
     });
   };
 
@@ -277,7 +269,7 @@ export default function FiltrationCycleSection() {
               isOwner,
               offlineMode: offlineModeEnabled || connectionMode !== 'wifi_online',
               keepConnected: false,
-              latestTurbidity: getRawAdc(activeLatest),
+              latestTurbidity: normalizeCalibratedNtuValue(activeLatest),
             }));
           },
         },
@@ -334,10 +326,10 @@ export default function FiltrationCycleSection() {
 
       <Text style={[styles.explanation, { color: colors.mutedText }]}>
         {hasSensorEstimate
-          ? 'Estimated from completed-cycle ADC readings and your saved clear reference. This is not a water-safety result.'
+          ? 'Estimated from completed-cycle NTU readings using a provisional project target. This is not a water-safety result.'
           : passTarget !== null
             ? 'This is a configured cycle count, not a sensor-based prediction.'
-            : adcRecommendation.reason}
+            : ntuRecommendation.reason}
       </Text>
 
       <View style={styles.stepper}>
