@@ -2818,7 +2818,7 @@ void filterSensorReadings() {
     previousWindowAdc = latestAdc;
     latestValid = stableWindowCount >= TURBIDITY_STABILITY_WINDOWS;
     latestClarityPercentage = latestValid
-      ? clarityPercentageFromAdc(latestAdc, CLARITY_CLEAR_REFERENCE_ADC, CLARITY_CLOUDY_REFERENCE_ADC)
+      ? clarityPercentageFromAdc(latestAdc, rgbClearAdcThreshold, rgbMuddyAdcThreshold)
       : NAN;
     if (latestValid) {
       invalidWhy = "OK";
@@ -2963,7 +2963,7 @@ void handleSendSchedule() {
       } else if (!storageOk) {
       } else if (enqueueReading(latestPersistReadingId, latestPersistEpoch)) {
         Serial.printf("[QUEUE] Captured sensor reading (%s) for later MQTT delivery\n",
-                      classifyWaterQuality(latestFilteredSensorV));
+                      classifyWaterQuality(latestClarityPercentage));
       } else {
       }
     }
