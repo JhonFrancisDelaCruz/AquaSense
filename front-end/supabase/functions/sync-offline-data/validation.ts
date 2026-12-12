@@ -16,6 +16,7 @@ export type ValidCycle = JsonRecord & {
   cancellation_operation_id: string | null;
   status: string;
   started_at: string;
+  measurement_unit: 'ntu';
 };
 
 export type ValidAlert = JsonRecord & {
@@ -98,6 +99,7 @@ export function isValidCycle(value: unknown): value is ValidCycle {
       || !(value.completion_operation_id === null || isUuid(value.completion_operation_id))
       || !(value.cancellation_operation_id === null || isUuid(value.cancellation_operation_id))
       || !isIsoTimestamp(value.started_at)
+      || value.measurement_unit !== 'ntu'
       || !isNullableNtu(value.initial_turbidity)
       || !isNullableNtu(value.final_turbidity)
       || (value.completion_operation_id !== null
