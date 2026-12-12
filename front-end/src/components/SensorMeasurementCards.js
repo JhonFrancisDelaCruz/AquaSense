@@ -2,14 +2,15 @@ import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Icon from './Icon';
 import { getColors, useTheme } from '../constants/theme';
-import { normalizeCalibratedNtuValue, normalizeClarityPercentage } from '../services/ntuMeasurements';
+import { normalizeCalibratedNtuValue } from '../services/ntuMeasurements';
 import Badge from './Badge';
 export default function SensorMeasurementCards({ reading }) {
   const { dark } = useTheme();
   const palette = getColors(dark);
   const ntu = normalizeCalibratedNtuValue(reading);
-  const clarity = normalizeClarityPercentage(reading?.clarity_percentage);
-  const waterStatus = clarity === null ? 'Waiting' : clarity >= 80 ? 'Good' : clarity >= 50 ? 'Warning' : 'Poor';
+  // Match the ESP32 NTU-first status and derive clarity from NTU, never ADC fields.
+  const clarity = ntu === null ? null : Math.max(0, Math.min(100, (1 - ntu / 3000) * 100));
+  const waterStatus = ntu === null ? 'Waiting' : ntu <= 100 ? 'Good' : ntu <= 500 ? 'Warning' : 'Poor';
   const statusTone = waterStatus === 'Good' ? 'green' : waterStatus === 'Warning' ? 'yellow' : waterStatus === 'Poor' ? 'red' : 'info';
   return (
     <View style={styles.stack}>
@@ -61,7 +62,7 @@ export default function SensorMeasurementCards({ reading }) {
         </View>
         <Text style={[styles.caption, { color: palette.mutedText }]}>
           {ntu === null ? 'Waiting for a valid turbidity estimate from the ESP32.'
-            : 'NTU is an estimate. Water status is based on your calibrated clarity percentage.'}
+            : 'Water status and the clarity indicator are derived from the calculated NTU estimate.'}
         </Text>
       </View>
     </View>
