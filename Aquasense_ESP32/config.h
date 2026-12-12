@@ -26,8 +26,6 @@
 // Mean of your clean-water readings: 3.90V, 3.91V, 3.92V.
 // This is the firmware's clean-water reference for the NTU voltage correction.
 #define TURBIDITY_V_CLEAR_VOLTS 3.91f
-#define TURBIDITY_GOOD_MIN_VOLTS 3.90f
-#define TURBIDITY_POOR_MAX_VOLTS 3.74f
 
 // NTU-first water-quality classification. Provisional project indicators only;
 // validate these thresholds against known turbidity reference solutions.
