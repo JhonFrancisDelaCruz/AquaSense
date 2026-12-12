@@ -5,6 +5,7 @@ import NoDeviceState from '../components/NoDeviceState';
 import { useSafeTopInset } from '../components/Header';
 import { getColors, useTheme } from '../constants/theme';
 import { useAquasense } from '../services/useAquasense';
+import { normalizeCalibratedNtuValue } from '../services/ntuMeasurements';
 
 const RANGES = [
   { key: 'today', label: 'Today', days: 1 },
@@ -14,10 +15,8 @@ const RANGES = [
 ];
 
 function displayValue(reading) {
-  const rawValue = reading?.raw_adc ?? reading?.turbidity_value ?? reading?.adc;
-  const adc = rawValue === null || rawValue === undefined || rawValue === ''
-    ? NaN : Number(rawValue);
-  return Number.isInteger(adc) && adc >= 0 && adc <= 4095 ? `${adc} ADC` : '--';
+  const ntu = normalizeCalibratedNtuValue(reading);
+  return ntu === null ? '-- NTU' : `${ntu.toFixed(1)} NTU`;
 }
 
 export default function HistoryScreen() {
@@ -54,15 +53,9 @@ export default function HistoryScreen() {
 
   const chartData = useMemo(() => readings
     .map((reading) => {
-      const rawValue = reading?.raw_adc ?? reading?.turbidity_value ?? reading?.adc;
-      const adc = rawValue === null || rawValue === undefined || rawValue === ''
-        ? NaN : Number(rawValue);
-      if (!Number.isInteger(adc) || adc < 0 || adc > 4095) return null;
-      return {
-        id: reading.device_reading_id || reading.id,
-        timestamp: reading.created_at,
-        value: adc,
-      };
+      const ntu = normalizeCalibratedNtuValue(reading);
+      if (ntu === null) return null;
+      return { id: reading.device_reading_id || reading.id, timestamp: reading.created_at, value: ntu };
     })
     .filter(Boolean)
     .reverse(), [readings]);
@@ -150,10 +143,10 @@ export default function HistoryScreen() {
       </View>
 
       <View style={[styles.card, { backgroundColor: palette.card, borderColor: palette.border }]}>
-        <Text style={[styles.cardTitle, { color: palette.textStrong }]}>Sensor Signal Trend</Text>
-        <Text style={[styles.caption, { color: palette.mutedText }]}>Raw sensor signal (ADC)</Text>
+        <Text style={[styles.cardTitle, { color: palette.textStrong }]}>Turbidity Trend</Text>
+        <Text style={[styles.caption, { color: palette.mutedText }]}>Estimated turbidity in NTU</Text>
         {chartData.length ? (
-          <TurbidityChart data={chartData} unit="ADC" minValue={0} maxValue={4095} />
+          <TurbidityChart data={chartData} unit="NTU" minValue={0} maxValue={3000} />
         ) : (
           <Text style={[styles.empty, { color: palette.mutedText }]}>No readings in this period.</Text>
         )}
