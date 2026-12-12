@@ -75,27 +75,22 @@ export default function HomeScreen({ onRegisterDevice, onOpenCalibration }) {
     : null;
 
   const latestNtu = normalizeCalibratedNtuValue(latest);
-  const chartUnit = latestNtu === null ? 'ADC' : 'NTU';
-  const chartMaxValue = latestNtu === null ? 4095 : 3000;
+  const chartUnit = 'NTU';
+  const chartMaxValue = 3000;
   const chartData = (() => {
     if (!nowMs || !readings.length) return [];
-    const useNtu = latestNtu !== null;
     return readings
       .filter((reading) => {
         const timestamp = Date.parse(reading.created_at);
-        if (!Number.isFinite(timestamp) || !isValidSensorReading(reading, nowMs) || timestamp > nowMs + 60000) return false;
-        if (useNtu) return normalizeCalibratedNtuValue(reading) !== null;
-        const adc = Number(reading.turbidity_value ?? reading.raw_adc);
-        return Number.isInteger(adc) && adc >= 0 && adc <= 4095;
+        return Number.isFinite(timestamp) && isValidSensorReading(reading, nowMs)
+          && timestamp <= nowMs + 60000 && normalizeCalibratedNtuValue(reading) !== null;
       })
       .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at))
       .map((reading) => ({
         id: reading.device_reading_id || reading.id,
         device_reading_id: reading.device_reading_id,
         timestamp: reading.created_at,
-        value: useNtu
-          ? normalizeCalibratedNtuValue(reading)
-          : Number(reading.turbidity_value ?? reading.raw_adc),
+        value: normalizeCalibratedNtuValue(reading),
         water_status: reading.water_status,
       }));
   })();
