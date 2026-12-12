@@ -547,14 +547,7 @@ void startOfflineAccessPoint() {
     const bool hasNtu = hasNtuEstimate;
     body += ",\"ntu_value\":";
     body += hasNtu ? String(latestNtu, 2) : "null";
-    body += ",\"ntu_calibrated\":" + String(hasNtu ? "true" : "false");
-    body += ",\"ntu_estimate\":";
-    body += hasNtuEstimate ? String(latestNtu, 2) : "null";
-    body += ",\"ntu_estimated\":" + String(hasNtuEstimate ? "true" : "false");
-    body += ",\"sensor_voltage\":";
-    body += std::isfinite(latestSensorV) ? String(latestSensorV, 3) : "null";
-    body += ",\"clarity_percentage\":";
-    body += std::isfinite(latestClarityPercentage) ? String(latestClarityPercentage, 2) : "null";
+
     body += ",\"water_status\":\"" + String(latestStatusStr) + "\"";
     body += ",\"data_source\":\"physical_sensor\"";
     body += ",\"created_at_epoch\":" + String(isTimeSynced() ? static_cast<unsigned long>(time(nullptr)) : 0UL);
