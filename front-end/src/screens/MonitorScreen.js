@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import Badge from '../components/Badge';
 import FiltrationCycleSection from '../components/FiltrationCycleSection';
-import NoDeviceState from '../components/NoDeviceState';
 import SensorMeasurementCards from '../components/SensorMeasurementCards';
 import TurbidityChart from '../components/TurbidityChart';
 import { useSafeTopInset } from '../components/Header';
@@ -42,18 +41,6 @@ export default function MonitorScreen() {
   [activeReadings]);
 
   const connected = wifiApStatus === 'connected';
-
-  if (!activeDeviceId) {
-    return (
-      <ScrollView
-        style={[styles.screen, { backgroundColor: palette.background }]}
-        contentContainerStyle={[styles.content, { paddingTop: topInset + 24 }]}
-      >
-        <Text style={[styles.title, { color: palette.textStrong }]}>Monitoring</Text>
-        <NoDeviceState />
-      </ScrollView>
-    );
-  }
 
   return (
     <ScrollView
