@@ -20,21 +20,6 @@ inline float updateSensorVoltageEma(
     : sampleVoltage;
 }
 
-inline float clarityPercentageFromAdc(
-  int adc,
-  int clearReferenceAdc,
-  int cloudyReferenceAdc
-) {
-  if (adc < 0 || adc > 4095 || clearReferenceAdc == cloudyReferenceAdc) {
-    return NAN;
-  }
-  const float normalized = static_cast<float>(adc - cloudyReferenceAdc)
-    / static_cast<float>(clearReferenceAdc - cloudyReferenceAdc);
-  if (normalized <= 0.0f) return 0.0f;
-  if (normalized >= 1.0f) return 100.0f;
-  return normalized * 100.0f;
-}
-
 inline int medianOfThree(int first, int second, int third) {
   if (first > second) {
     const int temporary = first;
@@ -50,19 +35,8 @@ inline int medianOfThree(int first, int second, int third) {
   return second;
 }
 
-inline uint8_t advanceStableWindowCount(
-  uint8_t stableWindowCount,
-  int previousAdc,
-  int currentAdc,
-  int maxStepAdc,
-  uint8_t requiredWindows
-) {
-  if (previousAdc < 0) return 1;
-  const int step = currentAdc >= previousAdc
-    ? currentAdc - previousAdc
-    : previousAdc - currentAdc;
-  if (step > maxStepAdc) return 1;
-  return stableWindowCount < requiredWindows
-    ? stableWindowCount + 1
-    : requiredWindows;
+inline uint8_t advanceStableWindowCount(uint8_t count, float previousV, float currentV, float maxStepV, uint8_t required) {
+  if (!isfinite(previousV)) return 1;
+  if (!isfinite(currentV) || fabsf(currentV - previousV) > maxStepV) return 1;
+  return count < required ? count + 1 : required;
 }
