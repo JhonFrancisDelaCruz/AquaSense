@@ -168,7 +168,7 @@ export async function getReadingsPage({ deviceId, from, to, page = 0, pageSize =
   const { data, count, error } = await querySensorReadings((includeCurrentColumns) => {
     let query = supabase.from('sensor_readings')
       .select(includeCurrentColumns
-        ? 'id, device_id, turbidity_value, sensor_voltage, ntu_value, ntu_calibrated, clarity_percentage, water_status, created_at, data_source'
+        ? 'id, device_id, ntu_value, water_status, created_at, data_source'
         : LEGACY_READING_COLUMNS, { count: 'exact' })
       .eq('device_id', scopedDeviceId)
       .eq('data_source', 'physical_sensor')
