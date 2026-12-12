@@ -347,7 +347,7 @@ void handleProvisioningSerial() {
           Serial.println("CALIBRATION_FAIL|SAVE");
         } else {
           cleanWaterReferenceVolts = latestFilteredSensorV;
-          Serial.printf("CALIBRATION_OK|clear_water_v=%.3fV|baseline=0.00_NTU\\n", cleanWaterReferenceVolts);
+          Serial.printf("CALIBRATION_OK|clear_water_v=%.3fV|baseline=0.00_NTU\n", cleanWaterReferenceVolts);
         }
       } else if (provisioningSerialBuffer.startsWith("PROVISION|")) {
         const String payload = provisioningSerialBuffer.substring(10);
