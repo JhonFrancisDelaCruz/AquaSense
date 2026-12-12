@@ -462,14 +462,12 @@ void setup() {
                 SENSOR_PIN, TURBIDITY_CALIBRATED ? "calibrated" : "uncalibrated");
   Serial.println("[INFO] NTU reporting is disabled until the conversion is validated with known-NTU reference solutions.");
   startOfflineAccessPoint();
-  if (savedSsid.length()) connectWiFi();
-  else Serial.println("[WIFI] No internet network configured. Offline AP remains available.");
+  Serial.println("[WIFI] Local-only mode active. Internet station connection is disabled.");
 }
 
 void loop() {
   handleProvisioningSerial();
   readTurbiditySensor();
-  checkWiFiConnection();
   handleOfflineHttpRequests();
   serviceBleAdvertising();
   serviceBleTimeSync();
