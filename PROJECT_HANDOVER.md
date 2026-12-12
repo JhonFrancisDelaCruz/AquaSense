@@ -8,12 +8,12 @@ The source repository and linked production Supabase project have been inspected
 
 - Repository: JhonFrancisDelaCruz/Water-Filtration, branch main.
 - All 34 local migration filenames match the 34 production migration records. There are no local-only or remote-only migration versions.
-- Production schema migrations for raw ADC/measurement fields, offline sync, owner-only access, one-device-per-owner, QR claim hardening, profile cleanup, and MQTT binding are applied.
+- Production schema migrations for NTU-only sensor readings, offline sync, owner-only access, one-device-per-owner, QR claim hardening, profile cleanup, and MQTT binding are tracked in the project migrations.
 - Active Edge Functions: receive-sensor-data v16, receive-mqtt-sensor-data v4, sync-offline-data v3, authorize-ble-admin v3, enroll-device v3, list-assigned-devices v3, claim-device v1, manage-filtration-cycle v2.
 - Production inventory: one active device, one unexpired unconsumed QR claim token, one enabled MQTT binding, zero owners, and zero sensor readings. The device remains ownerless until the user completes the authenticated QR or BLE PIN claim.
 - The production MQTT binding maps username AquaSense_esp32 to the device-scoped topic aquasense/devices/{device_uuid}/turbidity.
 - The ESP32 calculates NTU locally. Only `ntu_value` is sent through MQTT/BLE and stored in `sensor_readings`; raw ADC, voltage, calibration flags, and clarity percentage are not sent or stored. The app displays the firmware value without recalculating it.
-- The offline sync RPC preserves and validates raw ADC, and can be executed only by service_role.
+- The offline sync RPC validates and stores NTU only, and can be executed only by service_role.
 - Profile RLS policies and auth/profile triggers were deduplicated. The remaining Supabase warnings are leaked-password protection disabled and the intentional authenticated SECURITY DEFINER ownership helper functions.
 
 ## Product and architecture rules
@@ -25,15 +25,15 @@ The source repository and linked production Supabase project have been inspected
 - Filtration is manual. There is no pump or automated water movement.
 - Sensor readings must be physical. Never generate fake, random, or hard-coded readings.
 - NTU is not a validated measurement. Do not derive NTU from ADC or voltage and do not claim drinking-water safety.
-- The app's chart plots raw sensor signal values, but labels the axis generically as Signal rather than ADC or NTU. NTU remains a separate unavailable/Calibration required card until validated.
-- The app should display relative clarity only when a valid calibration/reference exists. Do not invent a percentage or use NTU as a substitute.
-- Offline readings must retain the original UUID reading ID and raw ADC so retries are idempotent and history remains consistent.
+- The app's graph, history, water clarity bar, status indicators, and filtration progress all use firmware-provided NTU. ADC counts are not an app measurement.
+- The app derives its relative clarity indicator from NTU using the configured project scale. It is a project indicator, not a drinking-water safety result.
+- Offline readings retain the original UUID reading ID and NTU value so retries are idempotent and history remains consistent.
 
 ## Current source changes
 
 - Firmware NTU calibration defaults to disabled; device-supplied calibration claims are not accepted as proof by the server.
-- Online sensor ingestion and MQTT ingestion preserve raw ADC in sensor_readings.turbidity_value and store voltage/NTU/clarity separately.
-- Offline sync validates ADC 0–4095 and preserves it in the database.
+- Online and MQTT ingestion store `ntu_value` as the only sensor measurement.
+- Offline sync validates NTU from 0 to 3000 and does not accept ADC-only records.
 - The monitoring and home charts use raw sensor signal readings with an adaptive y-axis. Small fluctuations use a minimum 400-count window; the range expands as readings move.
 - Added sensor graph scale helper and Deno regression tests.
 - Migration history was restored from the production migration ledger and aligned exactly with production. Do not rename applied migration versions or manually repair migration history.
@@ -69,8 +69,8 @@ After the server key is configured, rebuild/flash firmware, claim the device wit
 - Live MQTT ingestion and Realtime chart updates.
 - BLE offline readings, local queue persistence, and service_role cloud sync.
 - Manual filtration cycle start/complete after owner authorization is enrolled.
-- NTU remains unavailable until validated reference calibration is explicitly approved.
-- Chart uses real raw ADC values and expands its y-axis beyond the 400-count minimum when the data range grows.
+- NTU estimates are displayed; the conversion curve remains provisional until validated against known NTU reference solutions.
+- Chart uses real NTU values and scales its y-axis to the NTU range.
 
 ## Validation limitations
 
