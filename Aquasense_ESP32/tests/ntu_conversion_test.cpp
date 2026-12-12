@@ -9,7 +9,7 @@
 int main() {
   static_assert(
     TURBIDITY_NTU_CALIBRATED == 0,
-    "NTU reporting must remain disabled until reference-solution calibration is validated.");
+    "The calibration flag must remain false until the conversion curve is validated against reference solutions.");
 
   assert(calculateNTU(2.47f, 4.18f) == 3000.0f);
   assert(calculateNTU(2.50f, 4.18f) == 3000.0f);
