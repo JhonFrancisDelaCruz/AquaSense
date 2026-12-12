@@ -1,9 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import Badge from '../components/Badge';
-import ConnectionBanner from '../components/ConnectionBanner';
 import FiltrationCycleSection from '../components/FiltrationCycleSection';
-import NoDeviceState from '../components/NoDeviceState';
 import SensorMeasurementCards from '../components/SensorMeasurementCards';
 import TurbidityChart from '../components/TurbidityChart';
 import { useSafeTopInset } from '../components/Header';
@@ -44,18 +42,6 @@ export default function MonitorScreen() {
 
   const connected = wifiApStatus === 'connected';
 
-  if (!activeDeviceId) {
-    return (
-      <ScrollView
-        style={[styles.screen, { backgroundColor: palette.background }]}
-        contentContainerStyle={[styles.content, { paddingTop: topInset + 24 }]}
-      >
-        <Text style={[styles.title, { color: palette.textStrong }]}>Monitoring</Text>
-        <NoDeviceState />
-      </ScrollView>
-    );
-  }
-
   return (
     <ScrollView
       style={[styles.screen, { backgroundColor: palette.background }]}
@@ -64,13 +50,13 @@ export default function MonitorScreen() {
     >
       <View style={styles.header}>
         <View>
+          <Text style={[styles.brandKicker, { color: palette.primary }]}>AQUASENSE</Text>
           <Text style={[styles.title, { color: palette.textStrong }]}>Monitoring</Text>
           <Text style={[styles.subtitle, { color: palette.mutedText }]}>Live ESP32 sensor readings</Text>
         </View>
         <Badge text={connected ? 'Connected' : loading || wifiApStatus === 'connecting' ? 'Connecting' : 'Disconnected'} tone={connected ? 'green' : 'yellow'} />
       </View>
 
-      <ConnectionBanner />
       <SensorMeasurementCards reading={latest} />
 
       <View style={[styles.chartCard, { backgroundColor: palette.card, borderColor: palette.border }]}>
@@ -104,7 +90,8 @@ const styles = StyleSheet.create({
   screen: { flex: 1 },
   content: { paddingBottom: 100 },
   header: { marginHorizontal: 14, marginBottom: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  title: { fontSize: 24, fontWeight: '700' },
+  brandKicker: { fontSize: 9, lineHeight: 13, fontWeight: '800', letterSpacing: 1.5, marginBottom: 3 },
+  title: { fontSize: 24, fontWeight: '700', letterSpacing: -0.35 },
   subtitle: { fontSize: 11, marginTop: 3 },
   chartCard: { marginHorizontal: 12, marginTop: 12, padding: 14, borderWidth: 1, borderRadius: 12 },
   chartHeading: { marginBottom: 10 },

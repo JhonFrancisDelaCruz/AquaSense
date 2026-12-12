@@ -5,7 +5,6 @@ import Button from '../components/Button';
 import Header from '../components/Header';
 import Badge from '../components/Badge';
 import ConnectionBanner from '../components/ConnectionBanner';
-import NoDeviceState from '../components/NoDeviceState';
 import SensorMeasurementCards from '../components/SensorMeasurementCards';
 import TurbidityChart from '../components/TurbidityChart';
 import { getColors, shadow, useTheme } from '../constants/theme';
@@ -113,19 +112,6 @@ export default function HomeScreen({ onRegisterDevice, onOpenCalibration }) {
       setRetrying(false);
     }
   };
-
-  if (!activeDeviceId) {
-    return (
-      <ScrollView
-        style={[styles.screen, { backgroundColor: palette.background }]}
-        contentContainerStyle={styles.content}
-        showsVerticalScrollIndicator={false}
-      >
-        <Header subtitle="Water Filtration Monitoring" />
-        <NoDeviceState onRegisterDevice={onRegisterDevice} />
-      </ScrollView>
-    );
-  }
 
   return (
     <ScrollView style={[styles.screen, { backgroundColor: palette.background }]} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>

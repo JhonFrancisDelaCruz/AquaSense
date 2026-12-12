@@ -1,7 +1,6 @@
 import React from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Icon from '../components/Icon';
-import NoDeviceState from '../components/NoDeviceState';
 import { useSafeTopInset } from '../components/Header';
 import { getColors, useTheme } from '../constants/theme';
 import { useAquasense } from '../services/useAquasense';
@@ -48,15 +47,6 @@ export default function AlertsScreen() {
 
   const unread = offlineAlerts.filter((item) => !item.is_read).length;
 
-  if (!activeDeviceId) {
-    return (
-      <View style={[styles.screen, { backgroundColor: palette.background, paddingTop: topInset + 24 }]}>
-        <Text style={[styles.title, { color: palette.textStrong }]}>Alerts</Text>
-        <NoDeviceState />
-      </View>
-    );
-  }
-
   return (
     <ScrollView
       style={[styles.screen, { backgroundColor: palette.background }]}
@@ -64,6 +54,7 @@ export default function AlertsScreen() {
     >
       <View style={styles.header}>
         <View>
+          <Text style={[styles.brandKicker, { color: palette.primary }]}>AQUASENSE</Text>
           <Text style={[styles.title, { color: palette.textStrong }]}>Alerts</Text>
           <Text style={[styles.subtitle, { color: palette.mutedText }]}>{unread} unread</Text>
         </View>
@@ -117,7 +108,8 @@ const styles = StyleSheet.create({
   screen: { flex: 1 },
   content: { paddingBottom: 100 },
   header: { marginHorizontal: 14, marginBottom: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  title: { fontSize: 24, fontWeight: '700' },
+  brandKicker: { fontSize: 9, lineHeight: 13, fontWeight: '800', letterSpacing: 1.5, marginBottom: 3 },
+  title: { fontSize: 24, fontWeight: '700', letterSpacing: -0.35 },
   subtitle: { fontSize: 11, marginTop: 3 },
   actions: { flexDirection: 'row', gap: 14 },
   actionText: { fontSize: 11, fontWeight: '700' },
