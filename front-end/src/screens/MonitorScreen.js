@@ -10,6 +10,7 @@ import { useSafeTopInset } from '../components/Header';
 import { getColors, useTheme } from '../constants/theme';
 import { useAquasense } from '../services/useAquasense';
 import { selectLatestSensorReading } from '../services/sensorReadings';
+import { normalizeCalibratedNtuValue } from '../services/ntuMeasurements';
 
 export default function MonitorScreen() {
   const { dark } = useTheme();
@@ -32,17 +33,10 @@ export default function MonitorScreen() {
   const latest = activeDeviceId ? selectLatestSensorReading(activeReadings, nowMs) : null;
   const chartData = useMemo(() => activeReadings
     .map((reading) => {
-      const rawValue = reading?.raw_adc ?? reading?.turbidity_value ?? reading?.adc;
-      const adc = rawValue === null || rawValue === undefined || rawValue === ''
-        ? NaN : Number(rawValue);
+      const ntu = normalizeCalibratedNtuValue(reading);
       const timestamp = reading?.created_at;
-      if (!Number.isInteger(adc) || adc < 0 || adc > 4095
-          || !Number.isFinite(Date.parse(timestamp || ''))) return null;
-      return {
-        id: reading.device_reading_id || reading.id,
-        timestamp,
-        value: adc,
-      };
+      if (ntu === null || !Number.isFinite(Date.parse(timestamp || ''))) return null;
+      return { id: reading.device_reading_id || reading.id, timestamp, value: ntu };
     })
     .filter(Boolean)
     .sort((left, right) => Date.parse(left.timestamp) - Date.parse(right.timestamp)),
@@ -82,19 +76,19 @@ export default function MonitorScreen() {
       <View style={[styles.chartCard, { backgroundColor: palette.card, borderColor: palette.border }]}>
         <View style={styles.chartHeading}>
           <Text style={[styles.chartTitle, { color: palette.textStrong }]}>Live Sensor Trend</Text>
-          <Text style={[styles.chartSubtitle, { color: palette.mutedText }]}>Raw ADC · 0–4095</Text>
+          <Text style={[styles.chartSubtitle, { color: palette.mutedText }]}>Turbidity · NTU</Text>
         </View>
         {chartData.length ? (
           <TurbidityChart
             data={chartData}
-            unit="ADC"
+            unit="NTU"
             minValue={0}
-            maxValue={4095}
+            maxValue={3000}
             maxGapMs={300000}
           />
         ) : (
           <Text style={[styles.chartEmpty, { color: palette.mutedText }]}>
-            Waiting for real sensor readings from the ESP32.
+            Waiting for NTU readings from the ESP32.
           </Text>
         )}
       </View>
