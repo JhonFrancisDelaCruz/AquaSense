@@ -214,7 +214,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 11 },
   iconWrap: { width: 44, height: 44, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
   flex: { flex: 1 },
-  cardTitle: { fontSize: 15, lineHeight: 21, fontWeight: '750' },
+  cardTitle: { fontSize: 15, lineHeight: 21, fontWeight: '700' },
   description: { fontSize: 12, lineHeight: 18, marginTop: 4 },
   dot: { width: 9, height: 9, borderRadius: 5 },
   action: { marginTop: 13 },
