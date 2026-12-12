@@ -169,12 +169,6 @@ export default function SettingsScreen({ onOpenAbout }) {
       <SettingsGroup title="SENSOR" subtitle="Calibration and physical LED behavior" palette={palette} />
       <SensorCalibrationSection />
 
-      <View style={[styles.card, { backgroundColor: palette.card, borderColor: palette.border }]}>
-        <Text style={[styles.cardTitle, { color: palette.textStrong }]}>RGB Light & Water Thresholds</Text>
-        <Text style={[styles.description, { color: palette.mutedText }]}>Automatic LED: green for clearer readings, red for muddy readings, and blue only during standby, provisioning, or when the sensor is unavailable. Between the two thresholds, the last red/green state is held to prevent flicker.</Text>
-        <RgbThresholdSettings palette={palette} deviceId={activeDevice?.device_id || activeDevice?.id} />
-      </View>
-
       <SettingsGroup title="APP PREFERENCES" subtitle="Personalize the AquaSense experience" palette={palette} />
       <View style={[styles.card, { backgroundColor: palette.card, borderColor: palette.border }]}>
         <View style={styles.row}>
