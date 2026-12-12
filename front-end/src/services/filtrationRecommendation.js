@@ -144,6 +144,9 @@ export function estimateNtuCycleRecommendation({ deviceId, cycles = [] } = {}) {
   if (completed.length !== completedRecords.length) {
     return unavailable('Completed cycle history contains invalid or duplicate records.');
   }
+  if (completed.some((cycle) => cycle.measurement_unit !== 'ntu')) {
+    return unavailable('Legacy cycle snapshots without a confirmed NTU unit cannot be used.');
+  }
   if (completed.length < 3) {
     return unavailable('At least three completed cycles with NTU readings are needed for a trend estimate.');
   }
