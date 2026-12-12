@@ -50,6 +50,7 @@ export function mergeCachedReadings(existingRows, incomingRows, deviceId) {
       water_status: reading.water_status || 'Uncalibrated',
       created_at: reading.created_at,
       data_source: 'physical_sensor',
+      measurement_unit: 'ntu',
       source_mode: 'cloud_cache',
       synced: true,
       synced_at: reading.created_at,
@@ -65,7 +66,9 @@ export function mergeCachedCycles(existingRows, incomingRows, deviceId) {
   const scopedDeviceId = requireDeviceId(deviceId);
   const rows = new Map(
     filterDeviceRecords(existingRows, scopedDeviceId)
-      .map((row) => [cycleIdentity(row), row]),
+      .map((row) => [cycleIdentity(row), row.measurement_unit === 'ntu'
+        ? row
+        : { ...row, initial_turbidity: null, final_turbidity: null, measurement_unit: 'legacy_unknown' }]),
   );
 
   for (const cycle of filterDeviceRecords(incomingRows, scopedDeviceId)) {
