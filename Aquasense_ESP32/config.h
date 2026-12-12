@@ -32,8 +32,10 @@
 // Water status is based on the existing calibrated clarity percentage (0-100%).
 #define TURBIDITY_CLARITY_GOOD_MIN_PERCENT 80.0f
 #define TURBIDITY_CLARITY_WARNING_MIN_PERCENT 50.0f
-#define CLARITY_CLEAR_REFERENCE_ADC 1242
-#define CLARITY_CLOUDY_REFERENCE_ADC 800
+// Defaults match the clear-water ADC range observed on this ESP32-S3 setup.
+// Users can still capture their own clear/cloudy references in Sensor Calibration.
+#define CLARITY_CLEAR_REFERENCE_ADC 980
+#define CLARITY_CLOUDY_REFERENCE_ADC 700
 
 // Legacy SEN0189 polynomial defaults. Override curve and limits only with known-NTU standards.
 #ifndef TURBIDITY_NTU_REFERENCE_CLEAR_VOLTS
