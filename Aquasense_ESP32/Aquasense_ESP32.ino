@@ -2925,12 +2925,10 @@ void updateOLED() {
 
   display.setTextSize(1);
   display.setCursor(0, 48);
-  if (latestValid && std::isfinite(latestClarityPercentage)) {
-    display.printf("Clarity: %.1f%%", latestClarityPercentage);
-  } else if (!strcmp(latestStatusStr, "STABILIZING")) {
-    display.print("STABILIZING");
+  if (!latestValid || !std::isfinite(latestNtu)) {
+    display.print(!strcmp(latestStatusStr, "STABILIZING") ? "STABILIZING" : "Sensor: waiting");
   } else {
-    display.print("Sensor: waiting");
+    display.printf("Status: %s", latestStatusStr);
   }
 
   const char* cycleLabel = localCycleActive ? "ACTIVE" :
