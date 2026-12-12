@@ -59,31 +59,27 @@
 #define TURBIDITY_TRIM_COUNT 10
 #define TURBIDITY_SAMPLE_INTERVAL_MS 5UL
 #define TURBIDITY_MEDIAN_WINDOW_SIZE 3U
-#define TURBIDITY_MAX_SPREAD_ADC 200
+#define TURBIDITY_MAX_SPREAD_MV 180
+#define TURBIDITY_MAX_STEP_VOLTS 0.18f
 // Median + trimmed averaging reject spikes; a faster EMA shortens step response.
 #define TURBIDITY_EMA_ALPHA 0.65f
 // Each 50-sample window is about 250 ms; two stable windows reduce settle delay.
 #define TURBIDITY_STABILITY_WINDOWS 2U
 #define TURBIDITY_RAIL_LOW_MV 50
 #define TURBIDITY_RAIL_HIGH_MV 3200
-#define TURBIDITY_ADC_RAIL_HIGH_COUNTS 4090
 
-// Keep disabled until thresholds have been measured on the assembled device.
-// Raw ADC counts are never treated as NTU. Statuses are indicators, not safety claims.
-#define TURBIDITY_CALIBRATED 0
-
-// Firmware calculates the configured NTU estimate locally.
+// The firmware always reports calculated NTU. This flag only identifies whether
+// the conversion curve has been validated against known NTU standards.
 #ifndef TURBIDITY_NTU_CALIBRATED
-  // Keep NTU disabled until validated with traceable reference solutions.
   #define TURBIDITY_NTU_CALIBRATED 0
+#endif
+#if TURBIDITY_NTU_CALIBRATED != 0 && TURBIDITY_NTU_CALIBRATED != 1
+  #error "TURBIDITY_NTU_CALIBRATED must be 0 or 1."
 #endif
 
 #if TURBIDITY_NTU_CALIBRATED != 0 && TURBIDITY_NTU_CALIBRATED != 1
   #error "TURBIDITY_NTU_CALIBRATED must be 0 or 1."
 #endif
-#define TURBIDITY_ADC_HIGHER_IS_CLEARER 1
-#define TURBIDITY_GOOD_LIMIT_ADC 0
-#define TURBIDITY_POOR_LIMIT_ADC 0
 
 // BLE GATT protocol
 #define AQUASENSE_BLE_NAME "Aquasense-ESP32"
@@ -117,15 +113,6 @@
 #error "The turbidity median filter currently requires a three-sample window."
 #endif
 
-#if TURBIDITY_ADC_RAIL_HIGH_COUNTS < 1 || TURBIDITY_ADC_RAIL_HIGH_COUNTS > 4095
-#error "ADC rail threshold must be a 12-bit ADC count."
-#endif
-
-#if TURBIDITY_CALIBRATED
-  #if TURBIDITY_GOOD_LIMIT_ADC < 0 || TURBIDITY_GOOD_LIMIT_ADC > 4095 || \
-      TURBIDITY_POOR_LIMIT_ADC < 0 || TURBIDITY_POOR_LIMIT_ADC > 4095
-    #error "Calibrated turbidity limits must be 12-bit ADC counts."
-  #endif
   #if TURBIDITY_ADC_HIGHER_IS_CLEARER && TURBIDITY_GOOD_LIMIT_ADC <= TURBIDITY_POOR_LIMIT_ADC
     #error "With higher-is-clearer calibration, GOOD limit must exceed POOR limit."
   #endif
