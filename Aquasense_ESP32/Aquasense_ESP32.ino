@@ -242,8 +242,8 @@ bool storageOk = false;
 // Local filtration cycle state
 bool localCycleActive = false;
 uint32_t localCycleNumber = 0;
-int localCycleInitialAdc = -1;
-int localCycleFinalAdc = -1;
+float localCycleInitialNtu = NAN;
+float localCycleFinalNtu = NAN;
 unsigned long localCycleStartedEpoch = 0;
 unsigned long localCycleEndedEpoch = 0;
 String localCycleState = "idle";
@@ -252,7 +252,6 @@ String localCycleLastStartOpId = "";
 String localCycleLastEndOpId = "";
 
 // Sensor sampling (milliVolts from analogReadMilliVolts)
-int sampleBufAdc[NUM_SAMPLES];
 int sampleBufMv[NUM_SAMPLES];
 int sampleBufMedianMv[NUM_SAMPLES];
 int medianMvWindow[TURBIDITY_MEDIAN_WINDOW_SIZE] = {};
@@ -262,10 +261,8 @@ uint8_t sampleIdx = 0;
 unsigned long lastSampleMs = 0;
 
 // Latest sensor reading
-int   latestRawAdc = -1;       // most recent instantaneous 12-bit ADC sample
-int   latestAdc = -1;          // trimmed mean of raw 12-bit ADC counts
-int   latestSpread = 0;        // spread of the trimmed raw ADC counts
 float latestGpio4Mv = NAN;
+int latestSpreadMv = 0;
 float latestSensorV = NAN;     // reconstructed, unfiltered SEN0189 AO voltage
 float cleanWaterReferenceVolts = TURBIDITY_V_CLEAR_VOLTS; // persisted clean-water baseline
 float latestMedianSensorV = NAN;
@@ -277,7 +274,7 @@ float latestClarityPercentage = NAN; // derived from calculated NTU only
 bool  latestValid = false;
 const char* invalidWhy = "Starting";
 const char* latestStatusStr = "Starting";
-int previousWindowAdc = -1;
+float previousWindowSensorV = NAN;
 uint8_t stableWindowCount = 0;
 
 // Wi-Fi and MQTT state
@@ -533,7 +530,7 @@ void startOfflineAccessPoint() {
   });
 
   offlineHttpServer.on("/api/v1/status", HTTP_GET, []() {
-    const bool sensorReady = latestAdc >= 0;
+    const bool sensorReady = latestValid && std::isfinite(latestNtu);
     String body = "{\"connected\":true,\"sensor_connected\":";
     body += sensorReady ? "true" : "false";
     body += ",\"wifi_ap\":true,\"internet\":";
@@ -547,7 +544,7 @@ void startOfflineAccessPoint() {
     body += "\"valid\":" + String(latestValid ? "true" : "false");
     const bool hasNtuEstimate = latestValid && std::isfinite(latestNtu) &&
       latestNtu >= 0.0f && latestNtu <= AQUASENSE_NTU_MAX_VALUE;
-    const bool hasNtu = TURBIDITY_NTU_CALIBRATED && hasNtuEstimate;
+    const bool hasNtu = hasNtuEstimate;
     body += ",\"ntu_value\":";
     body += hasNtu ? String(latestNtu, 2) : "null";
     body += ",\"ntu_calibrated\":" + String(hasNtu ? "true" : "false");
@@ -562,7 +559,7 @@ void startOfflineAccessPoint() {
     body += ",\"data_source\":\"physical_sensor\"";
     body += ",\"created_at_epoch\":" + String(isTimeSynced() ? static_cast<unsigned long>(time(nullptr)) : 0UL);
     body += "}";
-    sendOfflineJson(latestAdc >= 0 ? 200 : 503, body);
+    sendOfflineJson(latestValid && std::isfinite(latestNtu) ? 200 : 503, body);
   });
 
   offlineHttpServer.on("/api/v1/device", HTTP_GET, []() {
@@ -578,8 +575,8 @@ void startOfflineAccessPoint() {
     body += localCycleActive ? "true" : "false";
     body += ",\"cycle_number\":" + String(localCycleNumber);
     body += ",\"status\":\"" + localCycleState + "\"";
-    body += ",\"initial_adc\":" + String(localCycleInitialAdc);
-    body += ",\"final_adc\":" + String(localCycleFinalAdc);
+    body += ",\"initial_ntu\":" + (std::isfinite(localCycleInitialNtu) ? String(localCycleInitialNtu, 2) : "null");
+    body += ",\"final_ntu\":" + (std::isfinite(localCycleFinalNtu) ? String(localCycleFinalNtu, 2) : "null");
     body += ",\"started_at_epoch\":" + String(localCycleStartedEpoch);
     body += ",\"completed_at_epoch\":" + String(localCycleEndedEpoch);
     body += ",\"start_operation_id\":\"" + localCycleLastStartOpId + "\"";
@@ -614,8 +611,8 @@ void startOfflineAccessPoint() {
       localCycleState = "in_progress";
       localCycleStartedEpoch = isTimeSynced() ? static_cast<unsigned long>(time(nullptr)) : 0UL;
       localCycleEndedEpoch = 0;
-      localCycleInitialAdc = latestValid && latestAdc >= 0 && latestAdc <= 4095 ? latestAdc : -1;
-      localCycleFinalAdc = -1;
+      localCycleInitialNtu = latestValid && std::isfinite(latestNtu) ? latestNtu : NAN;
+      localCycleFinalNtu = NAN;
       localCycleLastStartOpId = operationId;
       localCycleLastEndOpId = "";
     } else {
@@ -631,8 +628,7 @@ void startOfflineAccessPoint() {
       localCycleActive = false;
       localCycleState = expectedState;
       localCycleEndedEpoch = isTimeSynced() ? static_cast<unsigned long>(time(nullptr)) : 0UL;
-      localCycleFinalAdc = action == "complete" && latestValid && latestAdc >= 0 && latestAdc <= 4095
-        ? latestAdc : -1;
+      localCycleFinalNtu = latestValid && std::isfinite(latestNtu) ? latestNtu : NAN;
       localCycleLastEndOpId = operationId;
     }
 
@@ -741,7 +737,7 @@ void notifyBleTurbidity(bool includePersistId) {
     : (isTimeSynced() ? static_cast<unsigned long>(time(nullptr)) : 0UL);
   const bool hasPersistId = includePersistId && latestPersistReadingId.length() == 36;
   const char* persistId = hasPersistId ? latestPersistReadingId.c_str() : "";
-  const bool hasNtu = TURBIDITY_NTU_CALIBRATED && latestValid && std::isfinite(latestNtu)
+  const bool hasNtu = latestValid && std::isfinite(latestNtu)
     && latestNtu >= 0.0f && latestNtu <= AQUASENSE_NTU_MAX_VALUE;
   const float turbidityNtu = hasNtu ? latestNtu : -1.0f;
   char ntuText[24];
@@ -781,11 +777,11 @@ void notifyBleCycleState(const String& opId) {
   const int payloadLength = snprintf(
     payload,
     sizeof(payload),
-    "C|%s|%lu|%d|%d|%lu|%lu|%s|%s",
+    "C|%s|%lu|%.2f|%.2f|%lu|%lu|%s|%s",
     localCycleState.c_str(),
     static_cast<unsigned long>(localCycleNumber),
-    localCycleInitialAdc,
-    localCycleFinalAdc,
+    std::isfinite(localCycleInitialNtu) ? localCycleInitialNtu : -1.0f,
+    std::isfinite(localCycleFinalNtu) ? localCycleFinalNtu : -1.0f,
     localCycleStartedEpoch,
     localCycleEndedEpoch,
     stateOpId.c_str(),
@@ -802,8 +798,8 @@ void notifyBleCycleState(const String& opId) {
 void loadLocalCycleState() {
   localCycleActive = prefs.getBool("cyc_act", false);
   localCycleNumber = prefs.getUInt("cyc_num", 0);
-  localCycleInitialAdc = prefs.getInt("cyc_init_adc", -1);
-  localCycleFinalAdc = prefs.getInt("cyc_fin_adc", -1);
+  localCycleInitialNtu = prefs.getFloat("cyc_init_ntu", NAN);
+  localCycleFinalNtu = prefs.getFloat("cyc_fin_ntu", NAN);
   localCycleStartedEpoch = prefs.getULong("cyc_st", 0);
   localCycleEndedEpoch = prefs.getULong("cyc_end", 0);
   localCycleState = prefs.getString("cyc_st_str", localCycleActive ? "in_progress" : "idle");
@@ -821,9 +817,7 @@ void loadLocalCycleState() {
     if (localCycleNumber == 0) localCycleNumber = 1;
   }
   if (localCycleMode != "online" && localCycleMode != "offline") localCycleMode = "offline";
-  if (localCycleInitialAdc < 0 || localCycleInitialAdc > 4095) localCycleInitialAdc = -1;
-  if (localCycleFinalAdc < 0 || localCycleFinalAdc > 4095) localCycleFinalAdc = -1;
-  if (!localCycleLastStartOpId.isEmpty() && !isUuidV4(localCycleLastStartOpId)) {
+      if (!localCycleLastStartOpId.isEmpty() && !isUuidV4(localCycleLastStartOpId)) {
     localCycleLastStartOpId = "";
   }
   if (!localCycleLastEndOpId.isEmpty() && !isUuidV4(localCycleLastEndOpId)) {
@@ -834,8 +828,8 @@ void loadLocalCycleState() {
 void saveLocalCycleState() {
   prefs.putBool("cyc_act", localCycleActive);
   prefs.putUInt("cyc_num", localCycleNumber);
-  prefs.putInt("cyc_init_adc", localCycleInitialAdc);
-  prefs.putInt("cyc_fin_adc", localCycleFinalAdc);
+  prefs.putFloat("cyc_init_ntu", localCycleInitialNtu);
+  prefs.putFloat("cyc_fin_ntu", localCycleFinalNtu);
   prefs.putULong("cyc_st", localCycleStartedEpoch);
   prefs.putULong("cyc_end", localCycleEndedEpoch);
   prefs.putString("cyc_st_str", localCycleState);
@@ -2551,15 +2545,15 @@ void serviceCycleCommand() {
           localCycleNumber++;
           localCycleActive = true;
           localCycleState = "in_progress";
-          localCycleInitialAdc = latestValid && latestAdc >= 0 && latestAdc <= 4095 ? latestAdc : -1;
-          localCycleFinalAdc = -1;
+          localCycleInitialNtu = latestValid && std::isfinite(latestNtu) ? latestNtu : NAN;
+          localCycleFinalNtu = NAN;
           localCycleStartedEpoch = nowEpoch;
           localCycleEndedEpoch = 0;
           localCycleLastStartOpId = operationId;
         } else {
           localCycleActive = false;
           localCycleState = (action == "complete") ? "completed" : "cancelled";
-          localCycleFinalAdc = (action == "complete" && latestValid && latestAdc >= 0 && latestAdc <= 4095) ? latestAdc : -1;
+          localCycleFinalNtu = (action == "complete" && latestValid && std::isfinite(latestNtu)) ? latestNtu : NAN;
           localCycleEndedEpoch = nowEpoch;
           localCycleLastEndOpId = operationId;
         }
@@ -2593,16 +2587,15 @@ void serviceCycleCommand() {
     localCycleActive = true;
     localCycleState = "in_progress";
     localCycleMode = "offline";
-    localCycleInitialAdc = latestValid && latestAdc >= 0 && latestAdc <= 4095 ? latestAdc : -1;
-    localCycleFinalAdc = -1;
+    localCycleInitialNtu = latestValid && std::isfinite(latestNtu) ? latestNtu : NAN;
+    localCycleFinalNtu = NAN;
     localCycleStartedEpoch = nowEpoch;
     localCycleEndedEpoch = 0;
     localCycleLastStartOpId = operationId;
     saveLocalCycleState();
     notifyBleStatus("CYCLE_OK|start");
     notifyBleCycleState(operationId);
-    Serial.printf("[CYCLE] Offline cycle #%lu started (initial ADC=%d)\n",
-                  (unsigned long)localCycleNumber, localCycleInitialAdc);
+    Serial.printf("[CYCLE] Offline cycle #%lu started (initial NTU=%.2f)\n", (unsigned long)localCycleNumber, std::isfinite(localCycleInitialNtu) ? localCycleInitialNtu : -1.0f);
   } else if (action == "complete") {
     if (localCycleLastEndOpId == operationId && localCycleState == "completed") {
       notifyBleStatus("CYCLE_OK|complete");
@@ -2616,14 +2609,13 @@ void serviceCycleCommand() {
     localCycleActive = false;
     localCycleState = "completed";
     localCycleMode = "offline";
-    localCycleFinalAdc = latestValid && latestAdc >= 0 && latestAdc <= 4095 ? latestAdc : -1;
+    localCycleFinalNtu = latestValid && std::isfinite(latestNtu) ? latestNtu : NAN;
     localCycleEndedEpoch = nowEpoch;
     localCycleLastEndOpId = operationId;
     saveLocalCycleState();
     notifyBleStatus("CYCLE_OK|complete");
     notifyBleCycleState(operationId);
-    Serial.printf("[CYCLE] Offline cycle #%lu completed (final ADC=%d)\n",
-                  (unsigned long)localCycleNumber, localCycleFinalAdc);
+    Serial.printf("[CYCLE] Offline cycle #%lu completed (final NTU=%.2f)\n", (unsigned long)localCycleNumber, std::isfinite(localCycleFinalNtu) ? localCycleFinalNtu : -1.0f);
   } else {
     if (localCycleLastEndOpId == operationId && localCycleState == "cancelled") {
       notifyBleStatus("CYCLE_OK|cancel");
@@ -2637,7 +2629,7 @@ void serviceCycleCommand() {
     localCycleActive = false;
     localCycleState = "cancelled";
     localCycleMode = "offline";
-    localCycleFinalAdc = -1;
+    localCycleFinalNtu = NAN;
     localCycleEndedEpoch = nowEpoch;
     localCycleLastEndOpId = operationId;
     saveLocalCycleState();
@@ -2680,9 +2672,7 @@ void readTurbiditySensor() {
   if (now - lastSampleMs < TURBIDITY_SAMPLE_INTERVAL_MS) return;
   lastSampleMs = now;
 
-  const int rawAdc = analogRead(SENSOR_PIN);
   const int rawMilliVolts = analogReadMilliVolts(SENSOR_PIN);
-  latestRawAdc = rawAdc;
   medianMvWindow[medianMvWriteIndex] = rawMilliVolts;
   medianMvWriteIndex = (medianMvWriteIndex + 1) % TURBIDITY_MEDIAN_WINDOW_SIZE;
   if (medianMvSampleCount < TURBIDITY_MEDIAN_WINDOW_SIZE) medianMvSampleCount++;
@@ -2694,7 +2684,6 @@ void readTurbiditySensor() {
       medianMvWindow[2])
     : rawMilliVolts;
 
-  sampleBufAdc[sampleIdx] = rawAdc;
   sampleBufMv[sampleIdx] = rawMilliVolts;
   sampleBufMedianMv[sampleIdx++] = medianMilliVolts;
   if (sampleIdx >= NUM_SAMPLES) {
@@ -2705,24 +2694,10 @@ void readTurbiditySensor() {
 
 void filterSensorReadings() {
   const char* filterResponse = "blocked";
-  // Sort each measurement stream independently; ADC and calibrated-mV calls are separate conversions.
+  // Validate and filter only millivolt samples used to calculate sensor voltage.
   int railSampleCount = 0;
   for (int i = 0; i < NUM_SAMPLES; i++) {
-    if (sampleBufMv[i] <= TURBIDITY_RAIL_LOW_MV ||
-        sampleBufMv[i] >= TURBIDITY_RAIL_HIGH_MV ||
-        sampleBufAdc[i] >= TURBIDITY_ADC_RAIL_HIGH_COUNTS) {
-      railSampleCount++;
-    }
-  }
-
-  for (int i = 1; i < NUM_SAMPLES; i++) {
-    const int keyAdc = sampleBufAdc[i];
-    int j = i - 1;
-    while (j >= 0 && sampleBufAdc[j] > keyAdc) {
-      sampleBufAdc[j + 1] = sampleBufAdc[j];
-      j--;
-    }
-    sampleBufAdc[j + 1] = keyAdc;
+    if (sampleBufMv[i] <= TURBIDITY_RAIL_LOW_MV || sampleBufMv[i] >= TURBIDITY_RAIL_HIGH_MV) railSampleCount++;
   }
   for (int i = 1; i < NUM_SAMPLES; i++) {
     const int keyMv = sampleBufMv[i];
@@ -2743,23 +2718,19 @@ void filterSensorReadings() {
     sampleBufMedianMv[j + 1] = keyMedianMv;
   }
 
-  long sumAdc = 0;
   long sumMv = 0;
   long sumMedianMv = 0;
   const int start = TRIM_COUNT;
   const int end   = NUM_SAMPLES - TRIM_COUNT;
   for (int i = start; i < end; i++) {
-    sumAdc += sampleBufAdc[i];
     sumMv += sampleBufMv[i];
     sumMedianMv += sampleBufMedianMv[i];
   }
-  const float avgAdc = static_cast<float>(sumAdc) / (end - start);
   const float avgMilliVolts = static_cast<float>(sumMv) / (end - start);
   const float avgMedianMilliVolts = static_cast<float>(sumMedianMv) / (end - start);
 
   latestGpio4Mv     = avgMilliVolts;
-  latestSpread      = sampleBufAdc[end - 1] - sampleBufAdc[start];
-  latestAdc         = static_cast<int>(avgAdc + 0.5f);
+  latestSpreadMv = sampleBufMv[end - 1] - sampleBufMv[start];
   latestSensorV     = sensorOutputVoltageFromAdcMillivolts(
     avgMilliVolts, TURBIDITY_DIVIDER_MULTIPLIER);
   latestMedianSensorV = sensorOutputVoltageFromAdcMillivolts(
@@ -2768,7 +2739,6 @@ void filterSensorReadings() {
   if (railSampleCount > TRIM_COUNT ||
       avgMilliVolts <= TURBIDITY_RAIL_LOW_MV ||
       avgMilliVolts >= TURBIDITY_RAIL_HIGH_MV ||
-      latestAdc >= TURBIDITY_ADC_RAIL_HIGH_COUNTS ||
       !std::isfinite(latestSensorV) ||
       latestSensorV > AQUASENSE_SENSOR_MAX_OUTPUT_VOLTS ||
       !std::isfinite(latestMedianSensorV) ||
@@ -2781,9 +2751,9 @@ void filterSensorReadings() {
     latestRawNtu = NAN;
     latestNtu = NAN;
     latestClarityPercentage = NAN;
-    previousWindowAdc = -1;
+    previousWindowSensorV = NAN;
     stableWindowCount = 0;
-  } else if (latestSpread > TURBIDITY_MAX_SPREAD_ADC) {
+  } else if (latestSpreadMv > TURBIDITY_MAX_SPREAD_MV) {
     latestValid = false;
     invalidWhy = "Unstable";
     latestStatusStr = "STABILIZING";
@@ -2791,14 +2761,14 @@ void filterSensorReadings() {
     latestEmaStepV = NAN;
     latestRawNtu = NAN;
     latestNtu = NAN;
-    previousWindowAdc = -1;
+    previousWindowSensorV = NAN;
     stableWindowCount = 0;
   } else {
     const uint8_t nextStableWindowCount = advanceStableWindowCount(
       stableWindowCount,
-      previousWindowAdc,
-      latestAdc,
-      TURBIDITY_MAX_SPREAD_ADC,
+      previousWindowSensorV,
+      latestSensorV,
+      TURBIDITY_MAX_STEP_VOLTS,
       TURBIDITY_STABILITY_WINDOWS);
     const float previousFilteredSensorV = latestFilteredSensorV;
     if (nextStableWindowCount == 1) {
@@ -2813,7 +2783,7 @@ void filterSensorReadings() {
       ? latestFilteredSensorV - previousFilteredSensorV
       : NAN;
     stableWindowCount = nextStableWindowCount;
-    previousWindowAdc = latestAdc;
+    previousWindowSensorV = latestSensorV;
     latestValid = stableWindowCount >= TURBIDITY_STABILITY_WINDOWS;
     if (latestValid) {
       invalidWhy = "OK";
@@ -3106,7 +3076,7 @@ bool enqueueReading(const String& readingId, unsigned long epoch) {
   char stamp[25];
   strftime(stamp, sizeof(stamp), "%Y-%m-%dT%H:%M:%SZ", &utc);
 
-  const bool hasNtu = TURBIDITY_NTU_CALIBRATED && latestValid && std::isfinite(latestNtu)
+  const bool hasNtu = latestValid && std::isfinite(latestNtu)
     && latestNtu >= 0.0f && latestNtu <= AQUASENSE_NTU_MAX_VALUE;
   if (!hasNtu) return false;
   String payload = "{\"device\":\"ESP32-S3\",\"device_id\":\"" + provisionedDeviceId +
