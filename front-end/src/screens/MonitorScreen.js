@@ -63,6 +63,7 @@ export default function MonitorScreen() {
     >
       <View style={styles.header}>
         <View>
+          <Text style={[styles.brandKicker, { color: palette.primary }]}>AQUASENSE</Text>
           <Text style={[styles.title, { color: palette.textStrong }]}>Monitoring</Text>
           <Text style={[styles.subtitle, { color: palette.mutedText }]}>Live ESP32 sensor readings</Text>
         </View>
@@ -102,7 +103,8 @@ const styles = StyleSheet.create({
   screen: { flex: 1 },
   content: { paddingBottom: 100 },
   header: { marginHorizontal: 14, marginBottom: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  title: { fontSize: 24, fontWeight: '700' },
+  brandKicker: { fontSize: 9, lineHeight: 13, fontWeight: '800', letterSpacing: 1.5, marginBottom: 3 },
+  title: { fontSize: 24, fontWeight: '700', letterSpacing: -0.35 },
   subtitle: { fontSize: 11, marginTop: 3 },
   chartCard: { marginHorizontal: 12, marginTop: 12, padding: 14, borderWidth: 1, borderRadius: 12 },
   chartHeading: { marginBottom: 10 },
