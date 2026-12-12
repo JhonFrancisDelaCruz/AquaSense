@@ -31,7 +31,7 @@ The source repository and linked production Supabase project have been inspected
 
 ## Current source changes
 
-- Firmware NTU calibration defaults to disabled; device-supplied calibration claims are not accepted as proof by the server.
+- `TURBIDITY_NTU_CALIBRATED` remains `0`: the firmware reports numeric NTU estimates for app use, but the conversion curve is not claimed as validated.
 - Online and MQTT ingestion store `ntu_value` as the only sensor measurement.
 - Offline sync validates NTU from 0 to 3000 and does not accept ADC-only records.
 - Monitoring and history charts plot NTU only; no raw ADC axis, ADC progress calculation, or ADC-based cycle recommendation remains.
