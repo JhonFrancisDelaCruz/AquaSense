@@ -1,7 +1,6 @@
 import React from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Icon from '../components/Icon';
-import NoDeviceState from '../components/NoDeviceState';
 import { useSafeTopInset } from '../components/Header';
 import { getColors, useTheme } from '../constants/theme';
 import { useAquasense } from '../services/useAquasense';
@@ -47,15 +46,6 @@ export default function AlertsScreen() {
   };
 
   const unread = offlineAlerts.filter((item) => !item.is_read).length;
-
-  if (!activeDeviceId) {
-    return (
-      <View style={[styles.screen, { backgroundColor: palette.background, paddingTop: topInset + 24 }]}>
-        <Text style={[styles.title, { color: palette.textStrong }]}>Alerts</Text>
-        <NoDeviceState />
-      </View>
-    );
-  }
 
   return (
     <ScrollView
