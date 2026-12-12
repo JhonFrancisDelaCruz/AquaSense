@@ -13,13 +13,6 @@ const deviceId = "4427891b-7a76-4512-b797-d158d8c4e619";
 const otherDeviceId = "d2d267be-8583-42c1-8a74-e82145bb49d5";
 const calibrationProfile = { id: "lab-curve-v1", validated: true };
 const target = { ntu: 5, approved: true, source: "approved experiment record" };
-const higherIsClearer = {
-  clear_reference_adc: 1200,
-  cloudy_reference_adc: 600,
-  clear_threshold_adc: 1200,
-  cloudy_threshold_adc: 600,
-};
-
 function measurements(values: number[], ownerDeviceId = deviceId) {
   return values.map((ntu, completed_cycles) => ({
     device_id: ownerDeviceId,
@@ -36,7 +29,7 @@ function assert(condition: unknown, message: string): asserts condition {
 }
 
 function completedCycles(values: number[], ownerDeviceId = deviceId) {
-  return values.map((adc, index) => ({
+  return values.map((ntu, index) => ({
     id: `cycle-${index + 1}`,
     device_id: ownerDeviceId,
     cycle_number: index + 1,
@@ -44,7 +37,7 @@ function completedCycles(values: number[], ownerDeviceId = deviceId) {
     completion_operation_id: `00000000-0000-4000-8001-${String(index + 1).padStart(12, "0")}`,
     started_at: new Date(Date.UTC(2026, 0, index + 1)).toISOString(),
     status: "completed",
-    final_turbidity: adc,
+    final_turbidity: ntu,
     completed_at: new Date(Date.UTC(2026, 0, index + 1, 1)).toISOString(),
   }));
 }
