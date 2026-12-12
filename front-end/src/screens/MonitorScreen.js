@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import Badge from '../components/Badge';
-import ConnectionBanner from '../components/ConnectionBanner';
 import FiltrationCycleSection from '../components/FiltrationCycleSection';
 import NoDeviceState from '../components/NoDeviceState';
 import SensorMeasurementCards from '../components/SensorMeasurementCards';
@@ -70,7 +69,6 @@ export default function MonitorScreen() {
         <Badge text={connected ? 'Connected' : loading || wifiApStatus === 'connecting' ? 'Connecting' : 'Disconnected'} tone={connected ? 'green' : 'yellow'} />
       </View>
 
-      <ConnectionBanner />
       <SensorMeasurementCards reading={latest} />
 
       <View style={[styles.chartCard, { backgroundColor: palette.card, borderColor: palette.border }]}>
