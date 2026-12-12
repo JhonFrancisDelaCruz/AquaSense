@@ -326,9 +326,22 @@ export async function queryOfflineRepresentativeReadings({ deviceId, from, to, m
 // ---- Offline Filtration Cycles ----
 
 export async function getOfflineCycles(deviceId) {
+  const scopedDeviceId = requireDeviceId(deviceId);
   return serialize(async () => {
-    const rows = await readDeviceRows(CYCLES_KEY, deviceId);
-    return rows.sort((a, b) => Date.parse(b.started_at) - Date.parse(a.started_at));
+    const rows = await readDeviceRows(CYCLES_KEY, scopedDeviceId);
+    const sanitized = rows.map((cycle) => {
+      if (cycle.measurement_unit === 'ntu') return cycle;
+      return {
+        ...cycle,
+        initial_turbidity: null,
+        final_turbidity: null,
+        measurement_unit: 'legacy_unknown',
+      };
+    });
+    if (JSON.stringify(sanitized) !== JSON.stringify(rows)) {
+      await writeDeviceRows(CYCLES_KEY, scopedDeviceId, sanitized);
+    }
+    return sanitized.sort((a, b) => Date.parse(b.started_at) - Date.parse(a.started_at));
   });
 }
 
@@ -346,7 +359,8 @@ export async function upsertOfflineCycle(cycle) {
   const deviceId = requireDeviceId(cycle?.device_id);
   if (!cycle || typeof cycle.id !== 'string'
       || typeof cycle.start_operation_id !== 'string' || !UUID_RE.test(cycle.start_operation_id)
-      || !['in_progress', 'completed', 'cancelled'].includes(cycle.status)) {
+      || !['in_progress', 'completed', 'cancelled'].includes(cycle.status)
+      || cycle.measurement_unit !== 'ntu') {
     throw new Error('Offline cycle is missing a valid ID, start operation, or status.');
   }
   return serialize(async () => {
@@ -383,6 +397,7 @@ function cycleSyncState(cycle) {
     cycle.cancelled_at,
     cycle.initial_turbidity,
     cycle.final_turbidity,
+    cycle.measurement_unit,
   ]);
 }
 
