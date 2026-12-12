@@ -61,15 +61,6 @@ import {
   createRequestEpoch,
   filterDeviceRecords,
 } from './deviceScope';
-import {
-  createEmptySensorCalibration,
-} from './sensorCalibrationMath';
-import {
-  loadSensorCalibration,
-  resetSensorCalibration,
-  saveSensorCalibration,
-  saveSensorCalibrationDraft,
-} from './sensorCalibrationStorage';
 import { mergeSensorReadings } from './sensorReadings';
 import { normalizeNtuValue } from './ntuMeasurements';
 import { parseBleTurbidityPayload } from './bleTurbidityPayload';
@@ -140,9 +131,6 @@ export function AquasenseProvider({ children, refreshMs = 30000 }) {
   } = useDevice();
   const [snapshot, setSnapshot] = useState({ device: null, readings: [] });
   const [realtimeReadings, setRealtimeReadings] = useState([]);
-  const [sensorCalibration, setSensorCalibration] = useState(createEmptySensorCalibration);
-  const [sensorCalibrationLoading, setSensorCalibrationLoading] = useState(Boolean(activeDeviceId));
-  const [sensorCalibrationError, setSensorCalibrationError] = useState('');
   const [loading, setLoading] = useState(Boolean(activeDeviceId));
   const [error, setError] = useState('');
   const [lastSyncedAt, setLastSyncedAt] = useState(null);
@@ -210,7 +198,6 @@ export function AquasenseProvider({ children, refreshMs = 30000 }) {
   const countDeviceIdRef = useRef(activeDeviceId);
   const bleBoundDeviceIdRef = useRef('');
   const requestEpoch = useRef(createRequestEpoch());
-  const calibrationRequestId = useRef(0);
   const syncDeviceIdRef = useRef('');
   const wifiPollTimerRef = useRef(null);
   const wifiApConnectPromiseRef = useRef(null);
@@ -339,78 +326,6 @@ export function AquasenseProvider({ children, refreshMs = 30000 }) {
       (reading) => String(reading.device_id || '').toLowerCase() !== scopedDeviceId,
     ));
   }, [isCurrentDevice]);
-
-  const saveSensorCalibrationDraftSettings = useCallback(async (nextCalibration) => {
-    const deviceId = activeDeviceId;
-    if (!deviceId) throw new Error('Select an authorized device before saving calibration settings.');
-    const saved = await saveSensorCalibrationDraft(deviceId, nextCalibration);
-    if (mountedRef.current && activeDeviceIdRef.current === deviceId) {
-      setSensorCalibration(saved);
-      setSensorCalibrationError('');
-    }
-    return saved;
-  }, [activeDeviceId]);
-
-  const saveSensorCalibrationSettings = useCallback(async (nextCalibration) => {
-    const deviceId = activeDeviceId;
-    if (!deviceId) throw new Error('Select an authorized device before saving calibration settings.');
-    const saved = await saveSensorCalibration(deviceId, nextCalibration);
-    if (mountedRef.current && activeDeviceIdRef.current === deviceId) {
-      setSensorCalibration(saved);
-      setSensorCalibrationError('');
-    }
-    return saved;
-  }, [activeDeviceId]);
-
-  const clearSensorCalibrationSettings = useCallback(async () => {
-    const deviceId = activeDeviceId;
-    if (!deviceId) throw new Error('Select an authorized device before resetting calibration.');
-    const cleared = await resetSensorCalibration(deviceId);
-    if (mountedRef.current && activeDeviceIdRef.current === deviceId) {
-      setSensorCalibration(cleared);
-      setSensorCalibrationError('');
-    }
-    return cleared;
-  }, [activeDeviceId]);
-
-  useEffect(() => {
-    const deviceId = activeDeviceId;
-    const requestId = calibrationRequestId.current + 1;
-    calibrationRequestId.current = requestId;
-    Promise.resolve().then(() => {
-      setSensorCalibration(createEmptySensorCalibration());
-      setSensorCalibrationError('');
-      setSensorCalibrationLoading(Boolean(deviceId));
-    });
-    if (!deviceId) return undefined;
-    let active = true;
-    void loadSensorCalibration(deviceId)
-      .then((calibration) => {
-        if (active
-            && mountedRef.current
-            && activeDeviceIdRef.current === deviceId
-            && calibrationRequestId.current === requestId) {
-          setSensorCalibration(calibration);
-        }
-      })
-      .catch((calibrationError) => {
-        if (active
-            && mountedRef.current
-            && activeDeviceIdRef.current === deviceId
-            && calibrationRequestId.current === requestId) {
-          setSensorCalibrationError(calibrationError?.message || 'Could not load sensor calibration settings.');
-        }
-      })
-      .finally(() => {
-        if (active
-            && mountedRef.current
-            && activeDeviceIdRef.current === deviceId
-            && calibrationRequestId.current === requestId) {
-          setSensorCalibrationLoading(false);
-        }
-      });
-    return () => { active = false; };
-  }, [activeDeviceId]);
 
   const syncOfflineData = useCallback(async ({ silent = false } = {}) => {
     const deviceId = activeDeviceId;
@@ -1682,12 +1597,6 @@ export function AquasenseProvider({ children, refreshMs = 30000 }) {
     isOwner,
     offlineModeEnabled,
     offlineModeLoading,
-    sensorCalibration,
-    sensorCalibrationLoading,
-    sensorCalibrationError,
-    saveSensorCalibrationDraftSettings,
-    saveSensorCalibrationSettings,
-    clearSensorCalibrationSettings,
     loading: visibleLoading,
     error: visibleError,
     refresh,
@@ -1743,9 +1652,7 @@ export function AquasenseProvider({ children, refreshMs = 30000 }) {
     lastCloudSyncAt: visibleLastCloudSyncAt,
     syncOfflineData,
   }), [
-    scopedSnapshot, activeDeviceId, isOwner, offlineModeEnabled, offlineModeLoading, sensorCalibration, sensorCalibrationLoading,
-    sensorCalibrationError, saveSensorCalibrationDraftSettings, saveSensorCalibrationSettings,
-    clearSensorCalibrationSettings, visibleLoading, visibleError, refresh, clearLiveSensorReadings, withOfflineSyncPaused, visibleLastSyncedAt,
+    scopedSnapshot, activeDeviceId, isOwner, offlineModeEnabled, offlineModeLoading, visibleLoading, visibleError, refresh, clearLiveSensorReadings, withOfflineSyncPaused, visibleLastSyncedAt,
     connectionMode, deviceConnectionStatus, sensorStatus, cloudConnectionStatus, effectiveBackendStatus,
     wifiOnline, activeReadings, activeLatest, activeActivity,
     wifiApStatus, wifiApError, scopedWifiApReadings, wifiApSensorValid, wifiApLastReceivedAt, wifiApCycleState, connectWifiAp, disconnectWifiAp,
