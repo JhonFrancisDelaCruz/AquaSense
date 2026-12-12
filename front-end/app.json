@@ -22,7 +22,11 @@
         "android.permission.ACCESS_FINE_LOCATION",
         "android.permission.CHANGE_NETWORK_STATE"
       ],
-      "usesCleartextTraffic": true
+      "usesCleartextTraffic": true,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/icon.png",
+        "backgroundColor": "#0A2337"
+      }
     },
     "web": {
       "output": "server"
@@ -85,6 +89,7 @@
     },
     "updates": {
       "url": "https://u.expo.dev/a3ab8959-7acb-4188-866e-2617a6679556"
-    }
+    },
+    "icon": "./assets/icon.png"
   }
 }
