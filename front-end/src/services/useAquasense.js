@@ -625,7 +625,6 @@ export function AquasenseProvider({ children, refreshMs = 30000 }) {
       device_reading_id: readingId,
       device_id: deviceId,
       ntu_value: parsed.ntuValue,
-      clarity_percentage: parsed.clarityPercentage,
       water_status: parsed.waterStatus,
       created_at: parsed.createdAt,
       data_source: 'physical_sensor',
