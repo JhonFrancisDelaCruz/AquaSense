@@ -119,9 +119,28 @@ function pruneAlerts(rows) {
 }
 
 export async function getOfflineReadings(deviceId) {
+  const scopedDeviceId = requireDeviceId(deviceId);
   return serialize(async () => {
-    const rows = await readDeviceRows(READINGS_KEY, deviceId);
-    return rows.sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+    const rows = await readDeviceRows(READINGS_KEY, scopedDeviceId);
+    const sanitized = rows.flatMap((row) => {
+      const ntuValue = normalizeNtuValue(row.ntu_value);
+      if (ntuValue === null) return [];
+      const {
+        raw_adc,
+        turbidity_value,
+        sensor_voltage,
+        ntu_calibrated,
+        ntu_estimate,
+        ntu_estimated,
+        clarity_percentage,
+        ...safeRow
+      } = row;
+      return [{ ...safeRow, ntu_value: ntuValue }];
+    });
+    if (JSON.stringify(sanitized) !== JSON.stringify(rows)) {
+      await writeDeviceRows(READINGS_KEY, scopedDeviceId, sanitized);
+    }
+    return sanitized.sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
   });
 }
 
@@ -182,9 +201,14 @@ export async function saveOfflineReading(reading) {
       const restored = current.map((item, index) => (
         index === existingIndex
           ? {
-              ...item,
+              id: item.id || reading.id || `offline:${reading.device_reading_id}`,
+              device_reading_id: reading.device_reading_id,
+              device_id: deviceId,
               ntu_value: ntuValue,
               water_status: waterStatus,
+              created_at: reading.created_at,
+              data_source: 'physical_sensor',
+              source_mode: reading.source_mode || item.source_mode || 'wifi_ap_offline',
               synced: false,
               synced_at: null,
             }
