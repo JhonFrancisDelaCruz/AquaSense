@@ -2955,7 +2955,7 @@ void handleSendSchedule() {
       } else if (!storageOk) {
       } else if (enqueueReading(latestPersistReadingId, latestPersistEpoch)) {
         Serial.printf("[QUEUE] Captured sensor reading (%s) for later MQTT delivery\n",
-                      classifyWaterQuality(latestClarityPercentage));
+                      classifyWaterQuality(latestNtu));
       } else {
       }
     }
