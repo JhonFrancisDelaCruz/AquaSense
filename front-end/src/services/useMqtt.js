@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { isSupabaseConfigured, supabase } from './supabase';
 import { useDevice } from './deviceContext';
 import { matchesDevice, normalizeDeviceId } from './deviceScope';
-import { normalizeClarityPercentage, normalizeNtuValue } from './ntuMeasurements';
+import { normalizeNtuValue } from './ntuMeasurements';
 
 const MqttContext = createContext(null);
 const MAX_LIVE_READINGS = 240;
@@ -12,7 +12,6 @@ function mapReading(row, deviceId) {
   if (!row || !matchesDevice(row, deviceId) || row.data_source !== 'physical_sensor') return null;
   const ntuValue = normalizeNtuValue(row.ntu_value);
   if (ntuValue === null) return null;
-  const clarityPercentage = normalizeClarityPercentage(row.clarity_percentage);
   const timestamp = Date.parse(row.created_at);
   if (!Number.isFinite(timestamp)) return null;
 
@@ -24,7 +23,6 @@ function mapReading(row, deviceId) {
     device_reading_id: readingId,
     device_id: normalizeDeviceId(deviceId),
     ntu_value: ntuValue,
-    clarity_percentage: clarityPercentage,
     mode: row.mode === 'analog' || row.mode === 'digital' ? row.mode : null,
     ntu: row.mode === 'digital' ? null : row.ntu ?? null,
     voltage: row.mode === 'digital' ? null : row.voltage ?? null,
