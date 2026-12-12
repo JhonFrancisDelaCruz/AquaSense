@@ -335,7 +335,7 @@ export async function getOfflineCycles(deviceId) {
         ...cycle,
         initial_turbidity: null,
         final_turbidity: null,
-        measurement_unit: 'legacy_unknown',
+        measurement_unit: 'ntu',
       };
     });
     if (JSON.stringify(sanitized) !== JSON.stringify(rows)) {
