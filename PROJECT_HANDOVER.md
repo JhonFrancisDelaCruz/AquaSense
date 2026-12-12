@@ -24,7 +24,7 @@ The source repository and linked production Supabase project have been inspected
 - Monitoring before device claim shows the no-device state. Device data and management require an active Owner assignment.
 - Filtration is manual. There is no pump or automated water movement.
 - Sensor readings must be physical. Never generate fake, random, or hard-coded readings.
-- NTU is not a validated measurement. Do not derive NTU from ADC or voltage and do not claim drinking-water safety.
+- The ESP32 uses its ADC internally to digitize the SEN0189 analog output, converts the resulting voltage to an NTU estimate, and sends NTU only. The conversion curve remains provisional until tested against known NTU reference solutions; never claim drinking-water safety.
 - The app's graph, history, water clarity bar, status indicators, and filtration progress all use firmware-provided NTU. ADC counts are not an app measurement.
 - The app derives its relative clarity indicator from NTU using the configured project scale. It is a project indicator, not a drinking-water safety result.
 - Offline readings retain the original UUID reading ID and NTU value so retries are idempotent and history remains consistent.
@@ -34,7 +34,7 @@ The source repository and linked production Supabase project have been inspected
 - Firmware NTU calibration defaults to disabled; device-supplied calibration claims are not accepted as proof by the server.
 - Online and MQTT ingestion store `ntu_value` as the only sensor measurement.
 - Offline sync validates NTU from 0 to 3000 and does not accept ADC-only records.
-- The monitoring and home charts use raw sensor signal readings with an adaptive y-axis. Small fluctuations use a minimum 400-count window; the range expands as readings move.
+- Monitoring and history charts plot NTU only; no raw ADC axis, ADC progress calculation, or ADC-based cycle recommendation remains.
 - Added sensor graph scale helper and Deno regression tests.
 - Migration history was restored from the production migration ledger and aligned exactly with production. Do not rename applied migration versions or manually repair migration history.
 - Added a local P-256 signing-key generator. It writes private material only under ignored front-end/.secrets/ and never prints the private key.
