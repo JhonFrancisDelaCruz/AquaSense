@@ -59,6 +59,7 @@ export default function SettingsScreen({ onOpenAbout }) {
       showsVerticalScrollIndicator={false}
     >
       <View style={styles.header}>
+        <Text style={[styles.brandKicker, { color: palette.primary }]}>AQUASENSE</Text>
         <Text style={[styles.title, { color: palette.textStrong }]}>Settings</Text>
         <Text style={[styles.subtitle, { color: palette.mutedText }]}>Manage your device, sensor, and app experience.</Text>
       </View>
@@ -154,8 +155,9 @@ export default function SettingsScreen({ onOpenAbout }) {
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   content: { paddingBottom: 124 },
-  header: { marginHorizontal: 18, marginBottom: 18 },
-  title: { fontSize: 30, lineHeight: 36, fontWeight: '800', letterSpacing: -0.7 },
+  header: { marginHorizontal: 14, marginBottom: 18 },
+  brandKicker: { fontSize: 9, lineHeight: 13, fontWeight: '800', letterSpacing: 1.5, marginBottom: 3 },
+  title: { fontSize: 24, lineHeight: 30, fontWeight: '800', letterSpacing: -0.35 },
   subtitle: { fontSize: 13, lineHeight: 19, marginTop: 5 },
   groupHeading: { marginHorizontal: 18, marginTop: 10, marginBottom: 1, gap: 3 },
   groupTitle: { fontSize: 10, lineHeight: 14, fontWeight: '800', letterSpacing: 1.25 },
