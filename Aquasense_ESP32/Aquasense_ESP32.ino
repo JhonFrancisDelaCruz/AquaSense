@@ -2833,7 +2833,7 @@ void filterSensorReadings() {
     : (!strcmp(invalidWhy, "STABILIZING") ? "STABILIZING" :
        !strcmp(invalidWhy, "Unstable") ? "unstable" : "invalid");
   Serial.printf(
-    "[SENSOR] ntu=%s%.2f valid=%s status=%s stability=%s filter=%s calculation=%s\\n",
+    "[SENSOR] ntu=%s%.2f valid=%s status=%s stability=%s filter=%s calculation=%s\n",
     latestValid && std::isfinite(latestNtu) ? "" : "unavailable ",
     latestValid && std::isfinite(latestNtu) ? latestNtu : 0.0f,
     latestValid ? "yes" : "no",
