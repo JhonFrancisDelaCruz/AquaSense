@@ -460,9 +460,8 @@ void setup() {
     Serial.println("[OLED] init failed - continuing without display");
   }
 
-  Serial.printf("[INFO] Analog-only sensor input on GPIO%d; status=%s until configured calibration limits are supplied.\n",
-                SENSOR_PIN, TURBIDITY_CALIBRATED ? "calibrated" : "uncalibrated");
-  Serial.println("[INFO] NTU reporting is disabled until the conversion is validated with known-NTU reference solutions.");
+  Serial.printf("[INFO] Analog sensor input on GPIO%d; ADC is used internally for voltage acquisition only.\n", SENSOR_PIN);
+  Serial.println("[INFO] NTU estimates are reported; validate the conversion curve with known-NTU reference solutions.");
   startOfflineAccessPoint();
   Serial.println("[WIFI] Local-only mode active. Internet station connection is disabled.");
 }
