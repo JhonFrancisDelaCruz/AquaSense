@@ -125,17 +125,15 @@ export async function getOfflineReadings(deviceId) {
     const sanitized = rows.flatMap((row) => {
       const ntuValue = normalizeNtuValue(row.ntu_value);
       if (ntuValue === null) return [];
-      const {
-        raw_adc,
-        turbidity_value,
-        sensor_voltage,
-        ntu_calibrated,
-        ntu_estimate,
-        ntu_estimated,
-        clarity_percentage,
-        ...safeRow
-      } = row;
-      return [{ ...safeRow, ntu_value: ntuValue }];
+      const safeRow = { ...row, ntu_value: ntuValue };
+      delete safeRow.raw_adc;
+      delete safeRow.turbidity_value;
+      delete safeRow.sensor_voltage;
+      delete safeRow.ntu_calibrated;
+      delete safeRow.ntu_estimate;
+      delete safeRow.ntu_estimated;
+      delete safeRow.clarity_percentage;
+      return [safeRow];
     });
     if (JSON.stringify(sanitized) !== JSON.stringify(rows)) {
       await writeDeviceRows(READINGS_KEY, scopedDeviceId, sanitized);
