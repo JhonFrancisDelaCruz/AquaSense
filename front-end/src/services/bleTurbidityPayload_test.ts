@@ -24,10 +24,16 @@ Deno.test("T3 rejects missing, malformed, and out-of-range NTU values", () => {
   }
 });
 
-Deno.test("legacy T2 payloads remain readable but never expose ADC or voltage", () => {
-  const parsed = parseBleTurbidityPayload(
+Deno.test("legacy ADC-based BLE payloads are rejected", () => {
+  const legacy = parseBleTurbidityPayload(
     `T2|U|1|4|1764900000|${readingId}|1|3.720|125.40|1|62.5|0`,
   );
-  assert(parsed?.valid, "legacy T2 events with NTU remain readable");
-  assert(parsed.ntuValue === 125.4, "legacy firmware NTU remains available");
+  assert(legacy === null, "legacy payloads with ADC/voltage fields must not enter NTU monitoring");
+});
+
+Deno.test("T4 accepts the compact NTU-only protocol", () => {
+  const parsed = parseBleTurbidityPayload(
+    `T4|G|1|1764900000|${readingId}|1|85.25`,
+  );
+  assert(parsed?.valid && parsed.ntuValue === 85.25, "T4 reports NTU without clarity or ADC fields");
 });
