@@ -77,9 +77,7 @@
   #error "TURBIDITY_NTU_CALIBRATED must be 0 or 1."
 #endif
 
-#if TURBIDITY_NTU_CALIBRATED != 0 && TURBIDITY_NTU_CALIBRATED != 1
-  #error "TURBIDITY_NTU_CALIBRATED must be 0 or 1."
-#endif
+
 
 // BLE GATT protocol
 #define AQUASENSE_BLE_NAME "Aquasense-ESP32"
@@ -111,12 +109,4 @@
 
 #if TURBIDITY_MEDIAN_WINDOW_SIZE != 3
 #error "The turbidity median filter currently requires a three-sample window."
-#endif
-
-  #if TURBIDITY_ADC_HIGHER_IS_CLEARER && TURBIDITY_GOOD_LIMIT_ADC <= TURBIDITY_POOR_LIMIT_ADC
-    #error "With higher-is-clearer calibration, GOOD limit must exceed POOR limit."
-  #endif
-  #if !TURBIDITY_ADC_HIGHER_IS_CLEARER && TURBIDITY_GOOD_LIMIT_ADC >= TURBIDITY_POOR_LIMIT_ADC
-    #error "With lower-is-clearer calibration, GOOD limit must be below POOR limit."
-  #endif
 #endif
