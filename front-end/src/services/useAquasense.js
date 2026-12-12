@@ -71,6 +71,7 @@ import {
   saveSensorCalibrationDraft,
 } from './sensorCalibrationStorage';
 import { mergeSensorReadings } from './sensorReadings';
+import { normalizeNtuValue } from './ntuMeasurements';
 import { parseBleTurbidityPayload } from './bleTurbidityPayload';
 import { getBleReconnectDelay, getBleReconnectStatus } from './bleConnectionPolicy';
 import { classifyDataError } from './networkErrors';
@@ -80,11 +81,8 @@ import { connectToAquaSenseWifi, disconnectAquaSenseWifi, getAquaSenseWifiJson, 
 const AquasenseContext = createContext(null);
 const MAX_READINGS_IN_MEMORY = 200;
 
-function hasValidRawAdc(reading) {
-  const rawValue = reading?.raw_adc ?? reading?.turbidity_value ?? reading?.adc;
-  if (rawValue === null || rawValue === undefined || rawValue === '') return false;
-  const adc = Number(rawValue);
-  return Number.isInteger(adc) && adc >= 0 && adc <= 4095;
+function hasValidNtu(reading) {
+  return normalizeNtuValue(reading?.ntu_value) !== null;
 }
 
 function parseBleCyclePayload(raw) {
@@ -93,8 +91,8 @@ function parseBleCyclePayload(raw) {
   if (parts.length < 9) return null;
   const state = parts[1] || 'idle';
   const cycleNumber = Number(parts[2]) || 0;
-  const initialAdc = Number(parts[3]);
-  const finalAdc = Number(parts[4]);
+  const initialNtu = Number(parts[3]);
+  const finalNtu = Number(parts[4]);
   const startedEpoch = Number(parts[5]) || 0;
   const endedEpoch = Number(parts[6]) || 0;
   const operationId = parts[7] || '';
@@ -103,8 +101,8 @@ function parseBleCyclePayload(raw) {
   return {
     state,
     cycleNumber,
-    initialAdc: Number.isInteger(initialAdc) && initialAdc >= 0 && initialAdc <= 4095 ? initialAdc : null,
-    finalAdc: Number.isInteger(finalAdc) && finalAdc >= 0 && finalAdc <= 4095 ? finalAdc : null,
+    initialNtu: Number.isFinite(initialNtu) && initialNtu >= 0 && initialNtu <= 3000 ? initialNtu : null,
+    finalNtu: Number.isFinite(finalNtu) && finalNtu >= 0 && finalNtu <= 3000 ? finalNtu : null,
     startedAt: startedEpoch > 1700000000 ? new Date(startedEpoch * 1000).toISOString() : null,
     endedAt: endedEpoch > 1700000000 ? new Date(endedEpoch * 1000).toISOString() : null,
     operationId,
@@ -792,8 +790,8 @@ export function AquasenseProvider({ children, refreshMs = 30000 }) {
           type: 'completed',
           device_id: deviceId,
           cycleNumber: parsed.cycleNumber,
-          initialAdc: parsed.initialAdc,
-          finalAdc: parsed.finalAdc,
+          initialNtu: parsed.initialNtu,
+          finalNtu: parsed.finalNtu,
           timestamp: new Date().toISOString(),
           message: `Filtration cycle #${parsed.cycleNumber} completed.`,
         });
@@ -802,7 +800,7 @@ export function AquasenseProvider({ children, refreshMs = 30000 }) {
           type: 'started',
           device_id: deviceId,
           cycleNumber: parsed.cycleNumber,
-          initialAdc: parsed.initialAdc,
+          initialNtu: parsed.initialNtu,
           timestamp: new Date().toISOString(),
           message: `Filtration cycle #${parsed.cycleNumber} started.`,
         });
@@ -843,7 +841,7 @@ export function AquasenseProvider({ children, refreshMs = 30000 }) {
             started_at: parsed.startedAt || new Date().toISOString(),
             completed_at: null,
             cancelled_at: null,
-            initial_turbidity: parsed.initialAdc,
+            initial_turbidity: parsed.initialNtu,
             final_turbidity: null,
             status: 'in_progress',
             source_mode: 'ble_offline',
@@ -856,7 +854,7 @@ export function AquasenseProvider({ children, refreshMs = 30000 }) {
             status: parsed.state,
             completed_at: parsed.state === 'completed' ? (parsed.endedAt || new Date().toISOString()) : existing.completed_at,
             cancelled_at: parsed.state === 'cancelled' ? (parsed.endedAt || new Date().toISOString()) : existing.cancelled_at,
-            final_turbidity: parsed.state === 'completed' ? (parsed.finalAdc ?? existing.final_turbidity) : existing.final_turbidity,
+            final_turbidity: parsed.state === 'completed' ? (parsed.finalNtu ?? existing.final_turbidity) : existing.final_turbidity,
             completion_operation_id: parsed.state === 'completed' ? (parsed.operationId || existing.completion_operation_id) : existing.completion_operation_id,
             cancellation_operation_id: parsed.state === 'cancelled' ? (parsed.operationId || existing.cancellation_operation_id) : existing.cancellation_operation_id,
             synced: false,
@@ -879,11 +877,11 @@ export function AquasenseProvider({ children, refreshMs = 30000 }) {
       throw new Error('The ESP32 Wi-Fi access point is no longer available.');
     }
 
-    const rawAdc = Number(reading?.raw_adc);
+    const ntuValue = normalizeNtuValue(reading?.ntu_value);
     const receivedAt = new Date();
     setNowMs(receivedAt.getTime());
     setWifiApLastReceivedAt(receivedAt);
-    setWifiApSensorValid(reading?.valid === true && Number.isInteger(rawAdc) && rawAdc >= 0 && rawAdc <= 4095);
+    setWifiApSensorValid(reading?.valid === true && ntuValue !== null);
     setWifiApCycleState(cycle && typeof cycle === 'object' ? { ...cycle, device_id: deviceId } : null);
 
     // Rebuild the phone's cycle history from the ESP32's persisted cycle state.
@@ -917,12 +915,8 @@ export function AquasenseProvider({ children, refreshMs = 30000 }) {
         started_at: startedAt,
         completed_at: cycleStatus === 'completed' ? endedAt : null,
         cancelled_at: cycleStatus === 'cancelled' ? endedAt : null,
-        initial_turbidity: existing?.initial_turbidity
-          ?? (Number.isInteger(Number(cycle.initial_adc)) && Number(cycle.initial_adc) >= 0 && Number(cycle.initial_adc) <= 4095
-            ? Number(cycle.initial_adc) : null),
-        final_turbidity: existing?.final_turbidity
-          ?? (Number.isInteger(Number(cycle.final_adc)) && Number(cycle.final_adc) >= 0 && Number(cycle.final_adc) <= 4095
-            ? Number(cycle.final_adc) : null),
+        initial_turbidity: existing?.initial_turbidity ?? normalizeNtuValue(cycle.initial_ntu),
+        final_turbidity: existing?.final_turbidity ?? normalizeNtuValue(cycle.final_ntu),
         status: cycleStatus,
         source_mode: 'wifi_ap_offline',
         synced: false,
@@ -937,7 +931,7 @@ export function AquasenseProvider({ children, refreshMs = 30000 }) {
       console.warn('[Filtration] Could not restore ESP32 cycle state:', storageError?.message || storageError);
     });
 
-    if (Number.isInteger(rawAdc) && rawAdc >= 0 && rawAdc <= 4095) {
+    if (ntuValue !== null) {
       const epoch = Number(reading.created_at_epoch);
       const createdAt = Number.isFinite(epoch) && epoch > 1700000000
         ? new Date(epoch * 1000).toISOString()
@@ -945,27 +939,12 @@ export function AquasenseProvider({ children, refreshMs = 30000 }) {
       const statuses = ['Good', 'Warning', 'Poor', 'Uncalibrated'];
       const waterStatus = statuses.includes(reading.water_status) ? reading.water_status : 'Uncalibrated';
       const readingId = newOperationId();
-      const ntuValue = Number(reading?.ntu_value);
-      const ntuCalibrated = reading?.ntu_calibrated === true
-        && Number.isFinite(ntuValue) && ntuValue >= 0 && ntuValue <= 3000;
-      const ntuEstimateRaw = Number(reading?.ntu_estimate);
-      const ntuEstimate = reading?.ntu_estimated === true
-        && Number.isFinite(ntuEstimateRaw) && ntuEstimateRaw >= 0 && ntuEstimateRaw <= 3000
-        ? ntuEstimateRaw : null;
-      const sensorVoltage = Number(reading?.sensor_voltage);
-      const clarity = Number(reading?.clarity_percentage);
       const row = {
         id: `wifi-ap:${readingId}`,
         device_reading_id: readingId,
         device_id: deviceId,
-        turbidity_value: rawAdc,
-        raw_adc: rawAdc,
-        sensor_voltage: Number.isFinite(sensorVoltage) ? sensorVoltage : null,
-        ntu_value: ntuCalibrated ? ntuValue : null,
-        ntu_calibrated: ntuCalibrated,
-        ntu_estimate: ntuEstimate,
-        ntu_estimated: ntuEstimate !== null,
-        clarity_percentage: Number.isFinite(clarity) && clarity >= 0 && clarity <= 100 ? clarity : null,
+        ntu_value: ntuValue,
+        ntu_calibrated: reading?.ntu_calibrated === true,
         water_status: waterStatus,
         created_at: createdAt,
         data_source: 'physical_sensor',
@@ -1671,11 +1650,11 @@ export function AquasenseProvider({ children, refreshMs = 30000 }) {
     ? (wifiApSensorValid ? 'valid' : 'invalid')
     : connectionMode === 'bluetooth_offline'
       ? (bleSensorValid ? 'valid' : (bleSensorFault ? bleSensorFault.toLowerCase().replace(/\s+/g, '_') : 'invalid'))
-      : (activeLatest ? (hasValidRawAdc(activeLatest) ? 'valid' : 'invalid') : 'waiting');
+      : (activeLatest ? (hasValidNtu(activeLatest) ? 'valid' : 'invalid') : 'waiting');
 
   useEffect(() => {
     if (connectionMode !== 'wifi_online' || !activeDeviceId || !activeLatest) return;
-    const uncalibrated = !hasValidRawAdc(activeLatest);
+    const uncalibrated = !hasValidNtu(activeLatest);
     const nextSensorAlertState = uncalibrated ? 'uncalibrated' : 'valid';
     const alertTransition = getSensorAlertTransition(sensorAlertStateRef.current, nextSensorAlertState);
     sensorAlertStateRef.current = alertTransition.nextState;
