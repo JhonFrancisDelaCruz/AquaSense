@@ -332,7 +332,7 @@ const styles = StyleSheet.create({
   logo: { width: 64, height: 64, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
   appName: { fontSize: 27, lineHeight: 33, fontWeight: '800', letterSpacing: -0.5, marginTop: 12 },
   projectLabel: { fontSize: 10, lineHeight: 15, fontWeight: '800', letterSpacing: 1.35, marginTop: 16 },
-  researchTitle: { fontSize: 21, lineHeight: 28, fontWeight: '750', textAlign: 'center', marginTop: 11 },
+  researchTitle: { fontSize: 21, lineHeight: 28, fontWeight: '700', textAlign: 'center', marginTop: 11 },
   heroDivider: { height: 1, width: 46, opacity: 0.55, marginVertical: 15 },
   institution: { fontSize: 14, lineHeight: 20, fontWeight: '700', textAlign: 'center' },
   department: { fontSize: 12, lineHeight: 18, textAlign: 'center', marginTop: 4, opacity: 0.94 },
