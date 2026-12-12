@@ -3,7 +3,7 @@
 This runbook records the current setup and deployment state as of 2026-12-11.
 
 - The linked production Supabase project was inspected directly.
-- All 35 local migration filenames match the 35 recorded production migration versions; there are no local-only or remote-only migration versions.
+- All The 34 previously applied migration versions remain aligned with production. One new migration, `202612130004_ntu_cycle_snapshots_only.sql`, is pending deployment.
 - The NTU-only sensor-reading schema and offline-sync RPC, owner-only claim/RLS changes, QR claim hardening, profile cleanup, and existing-device MQTT binding are tracked in the project migrations.
 - Active Edge Function versions: receive-sensor-data v16, receive-mqtt-sensor-data v4, and sync-offline-data v3. Other existing functions remain active at their previously deployed versions.
 - Production currently has one device, one unexpired QR claim token, one enabled MQTT binding, zero owners, and zero sensor readings. The ownerless state is intentional until the customer account completes QR/PIN claim.
