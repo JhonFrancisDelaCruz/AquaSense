@@ -267,6 +267,7 @@ int   latestAdc = -1;          // trimmed mean of raw 12-bit ADC counts
 int   latestSpread = 0;        // spread of the trimmed raw ADC counts
 float latestGpio4Mv = NAN;
 float latestSensorV = NAN;     // reconstructed, unfiltered SEN0189 AO voltage
+float cleanWaterReferenceVolts = TURBIDITY_V_CLEAR_VOLTS; // persisted clean-water baseline
 float latestMedianSensorV = NAN;
 float latestFilteredSensorV = NAN;
 float latestEmaStepV = NAN;
@@ -339,7 +340,16 @@ void handleProvisioningSerial() {
     const char character = static_cast<char>(Serial.read());
     if (character == '\n' || character == '\r') {
       provisioningSerialBuffer.trim();
-      if (provisioningSerialBuffer.startsWith("PROVISION|")) {
+      if (provisioningSerialBuffer.equalsIgnoreCase("CALIBRATE_CLEAR")) {
+        if (!latestValid || !std::isfinite(latestFilteredSensorV) || !isValidCleanWaterVoltage(latestFilteredSensorV)) {
+          Serial.println("CALIBRATION_FAIL|WAIT_FOR_STABLE_CLEAN_WATER");
+        } else if (!prefs.putFloat("clear_water_v", latestFilteredSensorV)) {
+          Serial.println("CALIBRATION_FAIL|SAVE");
+        } else {
+          cleanWaterReferenceVolts = latestFilteredSensorV;
+          Serial.printf("CALIBRATION_OK|clear_water_v=%.3fV|baseline=0.00_NTU\\n", cleanWaterReferenceVolts);
+        }
+      } else if (provisioningSerialBuffer.startsWith("PROVISION|")) {
         const String payload = provisioningSerialBuffer.substring(10);
         const int separator = payload.indexOf('|');
         if (separator <= 0) {
@@ -395,6 +405,8 @@ void setup() {
   prefs.begin("aquasense", false);
   savedSsid = prefs.getString("ssid", "");
   savedPassword = prefs.getString("password", "");
+  cleanWaterReferenceVolts = prefs.getFloat("clear_water_v", TURBIDITY_V_CLEAR_VOLTS);
+  if (!isValidCleanWaterVoltage(cleanWaterReferenceVolts)) cleanWaterReferenceVolts = TURBIDITY_V_CLEAR_VOLTS;
   rgbMuddyNtuThreshold = prefs.getFloat("rgb_muddy_ntu", TURBIDITY_WARNING_MAX_NTU);
   rgbClearNtuThreshold = prefs.getFloat("rgb_clear_ntu", TURBIDITY_GOOD_MAX_NTU);
   if (!std::isfinite(rgbMuddyNtuThreshold) || !std::isfinite(rgbClearNtuThreshold) ||
@@ -2814,10 +2826,10 @@ void filterSensorReadings() {
 
   // Calculate NTU first; all water-quality indicators are derived from NTU.
   latestRawNtu = latestValid
-    ? calculateNTU(latestSensorV, TURBIDITY_V_CLEAR_VOLTS)
+    ? calculateNTU(latestSensorV, cleanWaterReferenceVolts)
     : NAN;
   latestNtu = latestValid
-    ? calculateNTU(latestFilteredSensorV, TURBIDITY_V_CLEAR_VOLTS)
+    ? calculateNTU(latestFilteredSensorV, cleanWaterReferenceVolts)
     : NAN;
   if (latestValid && std::isfinite(latestNtu) && latestNtu >= 0.0f && latestNtu <= AQUASENSE_NTU_MAX_VALUE) {
     latestClarityPercentage = constrain(100.0f * (1.0f - latestNtu / AQUASENSE_NTU_MAX_VALUE), 0.0f, 100.0f);
@@ -2826,7 +2838,7 @@ void filterSensorReadings() {
     latestClarityPercentage = NAN;
     if (latestValid) latestStatusStr = "Uncalibrated";
   }
-  const char* calculationStatus = isValidCleanWaterVoltage(TURBIDITY_V_CLEAR_VOLTS)
+  const char* calculationStatus = isValidCleanWaterVoltage(cleanWaterReferenceVolts)
     ? "ready" : "reference_invalid";
   const char* stabilityStatus = latestValid
     ? "stable"
@@ -2837,7 +2849,7 @@ void filterSensorReadings() {
     latestValid && std::isfinite(latestNtu) ? "" : "unavailable ",
     latestValid && std::isfinite(latestNtu) ? latestNtu : 0.0f,
     latestValid && std::isfinite(latestFilteredSensorV) ? latestFilteredSensorV : -1.0f,
-    TURBIDITY_V_CLEAR_VOLTS,
+    cleanWaterReferenceVolts,
     latestValid ? "yes" : "no",
     latestStatusStr,
     stabilityStatus,
