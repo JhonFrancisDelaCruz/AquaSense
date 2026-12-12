@@ -20,29 +20,10 @@ export function mergeCachedReadings(existingRows, incomingRows, deviceId) {
   );
 
   for (const reading of filterDeviceRecords(incomingRows, scopedDeviceId)) {
+    const ntuValue = Number(reading?.ntu_value);
     if (reading.data_source !== 'physical_sensor'
-        || !Number.isFinite(Date.parse(reading.created_at))) {
-      continue;
-    }
-
-    const rawValue = reading.raw_adc ?? reading.turbidity_value;
-    const rawAdc = rawValue === null || rawValue === undefined || rawValue === ''
-      ? null
-      : Number(rawValue);
-    if (rawAdc !== null && (!Number.isInteger(rawAdc) || rawAdc < 0 || rawAdc > 4095)) {
-      continue;
-    }
-
-    const sensorVoltageValue = reading.sensor_voltage;
-    const sensorVoltage = sensorVoltageValue === null || sensorVoltageValue === undefined
-      || sensorVoltageValue === '' ? null : Number(sensorVoltageValue);
-    const clarityValue = reading.clarity_percentage;
-    const clarity = clarityValue === null || clarityValue === undefined || clarityValue === ''
-      ? null : Number(clarityValue);
-    if (rawAdc === null && !Number.isFinite(sensorVoltage)
-        && (!Number.isFinite(clarity) || clarity < 0 || clarity > 100)) {
-      continue;
-    }
+        || !Number.isFinite(Date.parse(reading.created_at))
+        || !Number.isFinite(ntuValue) || ntuValue < 0 || ntuValue > 3000) continue;
 
     const identity = readingIdentity(reading);
     if (!identity) continue;
@@ -53,13 +34,8 @@ export function mergeCachedReadings(existingRows, incomingRows, deviceId) {
       id: String(reading.id || identity),
       device_reading_id: identity,
       device_id: scopedDeviceId,
-      turbidity_value: rawAdc,
-      raw_adc: rawAdc,
-      sensor_voltage: Number.isFinite(sensorVoltage) ? sensorVoltage : null,
-      ntu_value: null,
-      ntu_calibrated: false,
-      clarity_percentage: Number.isFinite(clarity) && clarity >= 0 && clarity <= 100
-        ? clarity : null,
+      ntu_value: ntuValue,
+      ntu_calibrated: reading.ntu_calibrated === true,
       water_status: reading.water_status || 'Uncalibrated',
       created_at: reading.created_at,
       data_source: 'physical_sensor',
