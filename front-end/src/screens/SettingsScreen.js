@@ -3,7 +3,6 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Button from '../components/Button';
 import Icon from '../components/Icon';
 import SensorCalibrationSection from '../components/SensorCalibrationSection';
-import { getAquaSenseSensorSettings, saveAquaSenseSensorSettings } from '../services/esp32Wifi';
 import { useSafeTopInset } from '../components/Header';
 import { getColors, useTheme } from '../constants/theme';
 import { useAquasense } from '../services/useAquasense';
@@ -14,76 +13,6 @@ function SettingsGroup({ title, subtitle, palette }) {
     <View style={styles.groupHeading}>
       <Text style={[styles.groupTitle, { color: palette.mutedText }]}>{title}</Text>
       <Text style={[styles.groupSubtitle, { color: palette.mutedText }]}>{subtitle}</Text>
-    </View>
-  );
-}
-
-function RgbThresholdSettings({ palette, deviceId }) {
-  const [muddyAdc, setMuddyAdc] = useState(800);
-  const [clearAdc, setClearAdc] = useState(1242);
-  const [loadingSettings, setLoadingSettings] = useState(false);
-  const [savingSettings, setSavingSettings] = useState(false);
-  const [message, setMessage] = useState('');
-  const [error, setError] = useState('');
-
-  const load = async () => {
-    setLoadingSettings(true);
-    setError('');
-    try {
-      const value = await getAquaSenseSensorSettings({ deviceId });
-      setMuddyAdc(value.muddy_adc);
-      setClearAdc(value.clear_adc);
-    } catch (loadError) {
-      setError(loadError?.message || 'Connect to ESP32 to load saved thresholds.');
-    } finally {
-      setLoadingSettings(false);
-    }
-  };
-
-  const save = async () => {
-    setSavingSettings(true);
-    setError('');
-    setMessage('');
-    try {
-      await saveAquaSenseSensorSettings({ muddyAdc, clearAdc, deviceId });
-      setMessage('Saved on ESP32. LED thresholds are now active.');
-    } catch (saveError) {
-      setError(saveError?.message || 'Could not save settings.');
-    } finally {
-      setSavingSettings(false);
-    }
-  };
-
-  const adjust = (setter, value, delta) => setter(Math.max(0, Math.min(4095, value + delta)));
-  return (
-    <View style={{ marginTop: 14 }}>
-      <Text style={[styles.description, { color: palette.mutedText }]}>
-        Set the raw sensor ADC points that switch the physical LED. Higher ADC means clearer water on this sensor setup. Between thresholds, the last red/green state is held to prevent flicker.
-      </Text>
-      <View style={[styles.thresholdRow, { borderColor: palette.border }]}>
-        <View style={styles.flex}>
-          <Text style={[styles.thresholdTitle, { color: palette.textStrong }]}>Red · Muddy at or below</Text>
-          <Text style={[styles.description, { color: palette.mutedText }]}>Default muddy threshold</Text>
-        </View>
-        <Pressable accessibilityRole="button" onPress={() => adjust(setMuddyAdc, muddyAdc, -25)} style={[styles.stepButton, { borderColor: palette.border }]}><Text style={{ color: palette.text }}>−</Text></Pressable>
-        <Text style={[styles.thresholdValue, { color: palette.textStrong }]}>{muddyAdc}</Text>
-        <Pressable accessibilityRole="button" onPress={() => adjust(setMuddyAdc, muddyAdc, 25)} style={[styles.stepButton, { borderColor: palette.border }]}><Text style={{ color: palette.text }}>+</Text></Pressable>
-      </View>
-      <View style={[styles.thresholdRow, { borderColor: palette.border }]}>
-        <View style={styles.flex}>
-          <Text style={[styles.thresholdTitle, { color: palette.textStrong }]}>Green · Clear at or above</Text>
-          <Text style={[styles.description, { color: palette.mutedText }]}>Default clear threshold</Text>
-        </View>
-        <Pressable accessibilityRole="button" onPress={() => adjust(setClearAdc, clearAdc, -25)} style={[styles.stepButton, { borderColor: palette.border }]}><Text style={{ color: palette.text }}>−</Text></Pressable>
-        <Text style={[styles.thresholdValue, { color: palette.textStrong }]}>{clearAdc}</Text>
-        <Pressable accessibilityRole="button" onPress={() => adjust(setClearAdc, clearAdc, 25)} style={[styles.stepButton, { borderColor: palette.border }]}><Text style={{ color: palette.text }}>+</Text></Pressable>
-      </View>
-      <Text style={[styles.description, { color: palette.mutedText, marginTop: 8 }]}>Blue means standby, provisioning, or an unavailable sensor. Between thresholds, the last red/green state is held to prevent flicker.</Text>
-      <Button title={loadingSettings ? 'Loading…' : 'Load ESP32 settings'} icon="refresh-cw" loading={loadingSettings} disabled={loadingSettings || savingSettings} onPress={() => { void load(); }} style={styles.action} />
-      <Button title={savingSettings ? 'Saving…' : 'Save LED thresholds'} icon="save" loading={savingSettings} disabled={savingSettings || loadingSettings || clearAdc - muddyAdc < 50} onPress={() => { void save(); }} style={styles.action} />
-      {clearAdc - muddyAdc < 50 ? <Text style={[styles.error, { color: palette.danger }]}>Keep at least 50 ADC counts between thresholds.</Text> : null}
-      {message ? <Text style={[styles.description, { color: palette.success }]}>{message}</Text> : null}
-      {error ? <Text accessibilityRole="alert" style={[styles.error, { color: palette.danger }]}>{error}</Text> : null}
     </View>
   );
 }
@@ -243,9 +172,5 @@ const styles = StyleSheet.create({
   themeRow: { flexDirection: 'row', gap: 9, marginTop: 15 },
   themeOption: { flex: 1, minHeight: 46, paddingVertical: 12, alignItems: 'center', justifyContent: 'center', borderRadius: 13, borderWidth: 1 },
   themeText: { fontSize: 13, fontWeight: '700' },
-  thresholdRow: { flexDirection: 'row', alignItems: 'center', gap: 7, borderWidth: 1, borderRadius: 11, padding: 10, marginTop: 10 },
-  thresholdTitle: { fontSize: 12, fontWeight: '700' },
-  thresholdValue: { minWidth: 42, textAlign: 'center', fontSize: 15, fontWeight: '700', fontVariant: ['tabular-nums'] },
-  stepButton: { width: 30, height: 30, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderRadius: 8 },
   aboutRow: { marginHorizontal: 14, marginTop: 9, marginBottom: 18, padding: 16, minHeight: 78, borderRadius: 20, borderWidth: 1, flexDirection: 'row', alignItems: 'center' },
 });
