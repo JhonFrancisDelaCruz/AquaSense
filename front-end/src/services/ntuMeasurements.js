@@ -22,9 +22,11 @@ export function normalizeClarityPercentage(value) {
     : null;
 }
 
-// The app accepts and displays the NTU value calculated by ESP32 firmware.
+// Prefer calibrated NTU when available; otherwise accept only an explicitly flagged firmware estimate.
 export function normalizeCalibratedNtuValue(reading) {
-  return normalizeNtuValue(reading?.ntu_value);
+  const calibrated = normalizeNtuValue(reading?.ntu_value);
+  if (calibrated !== null) return calibrated;
+  return reading?.ntu_estimated === true ? normalizeNtuValue(reading?.ntu_estimate) : null;
 }
 
 export function formatNtuValue(value) {
