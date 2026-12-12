@@ -76,56 +76,6 @@ export async function connectToAquaSenseWifi({ ssid = AP_SSID, password = AP_PAS
   }
 }
 
-export async function getAquaSenseSensorSettings({ deviceId } = {}) {
-  const settings = await getAquaSenseWifiJson('/api/v1/sensor/settings', { deviceId });
-  if (!Number.isInteger(settings?.muddy_adc)
-      || !Number.isInteger(settings?.clear_adc)
-      || settings.muddy_adc < 0
-      || settings.muddy_adc > 4095
-      || settings.clear_adc < 0
-      || settings.clear_adc > 4095
-      || settings.clear_adc - settings.muddy_adc < 50
-      || settings.adc_higher_is_clearer !== true) {
-    throw new Error('The ESP32 returned invalid or unsupported sensor threshold settings.');
-  }
-  return settings;
-}
-
-export async function saveAquaSenseSensorSettings({ muddyAdc, clearAdc, deviceId } = {}) {
-  if (!Number.isInteger(muddyAdc) || !Number.isInteger(clearAdc) ||
-      muddyAdc < 0 || muddyAdc > 4095 || clearAdc < 0 || clearAdc > 4095 ||
-      clearAdc - muddyAdc < 50) {
-    throw new Error('Set valid ADC thresholds with at least 50 counts between muddy and clear.');
-  }
-  if (!(await isAquaSenseWifiConnected())) {
-    throw new Error('Connect to AquaSense-ESP32 Wi-Fi before saving sensor settings.');
-  }
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 6000);
-  try {
-    const response = await fetch(`${AP_BASE_URL}/api/v1/sensor/settings`, {
-      method: 'POST',
-      headers: { Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: `muddy_adc=${muddyAdc}&clear_adc=${clearAdc}`,
-      signal: controller.signal,
-    });
-    const payload = await response.json();
-    if (!response.ok || payload?.success !== true) {
-      throw new Error(payload?.message || payload?.error || 'The ESP32 could not save sensor settings.');
-    }
-    const saved = await getAquaSenseWifiJson('/api/v1/sensor/settings', { deviceId });
-    if (saved?.muddy_adc !== muddyAdc || saved?.clear_adc !== clearAdc) {
-      throw new Error('The ESP32 did not confirm the saved LED thresholds.');
-    }
-    return { muddyAdc, clearAdc };
-  } catch (error) {
-    if (error?.name === 'AbortError') throw new Error('The ESP32 did not respond while saving sensor settings.');
-    throw error;
-  } finally {
-    clearTimeout(timeout);
-  }
-}
-
 export async function disconnectAquaSenseWifi() {
   if (Platform.OS !== 'android') return false;
   try {
