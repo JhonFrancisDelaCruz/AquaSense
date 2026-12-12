@@ -165,10 +165,14 @@ export async function saveOfflineReading(reading) {
   const rawAdc = Number(reading.raw_adc ?? reading.turbidity_value);
   const ntuCalibrated = reading.ntu_calibrated === true;
   const ntuValue = normalizeNtuValue(reading.ntu_value);
+  const ntuEstimate = normalizeNtuValue(reading.ntu_estimate);
+  const ntuEstimated = reading.ntu_estimated === true;
   const waterStatus = reading.water_status || 'Uncalibrated';
   if (!Number.isInteger(rawAdc) || rawAdc < 0 || rawAdc > 4095
       || (ntuCalibrated && ntuValue === null)
       || (!ntuCalibrated && reading.ntu_value !== null && reading.ntu_value !== undefined)
+      || (ntuEstimated && ntuEstimate === null)
+      || (!ntuEstimated && reading.ntu_estimate !== null && reading.ntu_estimate !== undefined)
       || !WATER_STATUSES.has(waterStatus)
       || typeof reading.created_at !== 'string'
       || !Number.isFinite(Date.parse(reading.created_at))) {
@@ -186,7 +190,7 @@ export async function saveOfflineReading(reading) {
       const restored = current.map((item, index) => (
         index === existingIndex
           ? { ...item, raw_adc: rawAdc, turbidity_value: rawAdc, ntu_value: ntuCalibrated ? ntuValue : null,
-            ntu_calibrated: ntuCalibrated, water_status: waterStatus, synced: false, synced_at: null }
+            ntu_calibrated: ntuCalibrated, ntu_estimate: ntuEstimated ? ntuEstimate : null, ntu_estimated: ntuEstimated, water_status: waterStatus, synced: false, synced_at: null }
           : item
       ));
       await writeDeviceRows(READINGS_KEY, deviceId, restored);
@@ -202,6 +206,8 @@ export async function saveOfflineReading(reading) {
       sensor_voltage: reading.sensor_voltage ?? null,
       ntu_value: ntuCalibrated ? ntuValue : null,
       ntu_calibrated: ntuCalibrated,
+      ntu_estimate: ntuEstimated ? ntuEstimate : null,
+      ntu_estimated: ntuEstimated,
       clarity_percentage: reading.clarity_percentage ?? null,
       water_status: waterStatus,
       created_at: reading.created_at,
