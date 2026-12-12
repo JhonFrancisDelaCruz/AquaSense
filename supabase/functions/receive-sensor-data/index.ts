@@ -93,7 +93,6 @@ Deno.serve(async (req) => {
     // Read sensor values
     const readingId = data.reading_id;
     const ntuValue = Number(data.ntu_value);
-    const readingId = data.reading_id;
     const waterStatus = data.water_status;
 
     // Validate sensor values
