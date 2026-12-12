@@ -29,13 +29,11 @@
 #define TURBIDITY_GOOD_MIN_VOLTS 3.90f
 #define TURBIDITY_POOR_MAX_VOLTS 3.74f
 
-// Water status is based on the existing calibrated clarity percentage (0-100%).
-#define TURBIDITY_CLARITY_GOOD_MIN_PERCENT 80.0f
-#define TURBIDITY_CLARITY_WARNING_MIN_PERCENT 50.0f
-// Defaults match the clear-water ADC range observed on this ESP32-S3 setup.
-// Users can still capture their own clear/cloudy references in Sensor Calibration.
-#define CLARITY_CLEAR_REFERENCE_ADC 980
-#define CLARITY_CLOUDY_REFERENCE_ADC 700
+// NTU-first water-quality classification. Provisional project indicators only;
+// validate these thresholds against known turbidity reference solutions.
+#define TURBIDITY_GOOD_MAX_NTU 100.0f
+#define TURBIDITY_WARNING_MAX_NTU 500.0f
+// Sensor voltage is acquired internally only to calculate NTU.
 
 // Legacy SEN0189 polynomial defaults. Override curve and limits only with known-NTU standards.
 #ifndef TURBIDITY_NTU_REFERENCE_CLEAR_VOLTS
