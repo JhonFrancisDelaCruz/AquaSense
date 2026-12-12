@@ -948,6 +948,10 @@ export function AquasenseProvider({ children, refreshMs = 30000 }) {
       const ntuValue = Number(reading?.ntu_value);
       const ntuCalibrated = reading?.ntu_calibrated === true
         && Number.isFinite(ntuValue) && ntuValue >= 0 && ntuValue <= 3000;
+      const ntuEstimateRaw = Number(reading?.ntu_estimate);
+      const ntuEstimate = reading?.ntu_estimated === true
+        && Number.isFinite(ntuEstimateRaw) && ntuEstimateRaw >= 0 && ntuEstimateRaw <= 3000
+        ? ntuEstimateRaw : null;
       const sensorVoltage = Number(reading?.sensor_voltage);
       const clarity = Number(reading?.clarity_percentage);
       const row = {
@@ -959,6 +963,8 @@ export function AquasenseProvider({ children, refreshMs = 30000 }) {
         sensor_voltage: Number.isFinite(sensorVoltage) ? sensorVoltage : null,
         ntu_value: ntuCalibrated ? ntuValue : null,
         ntu_calibrated: ntuCalibrated,
+        ntu_estimate: ntuEstimate,
+        ntu_estimated: ntuEstimate !== null,
         clarity_percentage: Number.isFinite(clarity) && clarity >= 0 && clarity <= 100 ? clarity : null,
         water_status: waterStatus,
         created_at: createdAt,
