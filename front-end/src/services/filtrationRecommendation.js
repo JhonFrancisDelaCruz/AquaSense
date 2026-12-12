@@ -132,23 +132,13 @@ export function estimateCycleRecommendation({
  *   calibration?: {clear_reference_adc?: number|null, cloudy_reference_adc?: number|null, clear_threshold_adc?: number|null, cloudy_threshold_adc?: number|null}|null
  * }} options
  */
-export function estimateAdcCycleRecommendation({
-  deviceId,
-  cycles = [],
-  calibration = null,
-} = {}) {
+export function estimateNtuCycleRecommendation({ deviceId, cycles = [] } = {}) {
   const scopedDeviceId = normalizeDeviceId(deviceId);
   if (!scopedDeviceId) return unavailable('Select an authorized device to evaluate a recommendation.');
-  if (!Array.isArray(cycles)) return unavailable('Completed cycle measurements are unavailable.');
-  if (cycles.some((cycle) => (
-    cycle?.device_id && normalizeDeviceId(cycle.device_id) !== scopedDeviceId
-  ))) {
+  if (!Array.isArray(cycles)) return unavailable('Completed cycle NTU measurements are unavailable.');
+  if (cycles.some((cycle) => cycle?.device_id
+      && normalizeDeviceId(cycle.device_id) !== scopedDeviceId)) {
     return unavailable('Cycles from another device cannot be used for this recommendation.');
-  }
-
-  const validation = validateSensorCalibration(calibration);
-  if (!validation.valid) {
-    return unavailable(validation.error || 'Capture and save clear and cloudy ADC references before estimating cycles.');
   }
 
   const completedRecords = cycles.filter((cycle) => cycle?.status === 'completed');
@@ -157,71 +147,46 @@ export function estimateAdcCycleRecommendation({
     return unavailable('Completed cycle history contains invalid or duplicate records.');
   }
   if (completed.length < 3) {
-    return unavailable('More completed cycles with actual sensor readings are needed.');
+    return unavailable('At least three completed cycles with NTU readings are needed for a trend estimate.');
   }
 
-  const points = [];
-  const seenCycleIds = new Set();
-  for (const cycle of completed) {
-    const cycleId = String(cycle?.id || '');
-    const adc = normalizeAdcValue(cycle?.final_turbidity);
-    const completedAt = Date.parse(cycle?.completed_at || '');
-    if (!cycleId
-        || seenCycleIds.has(cycleId)
-        || normalizeDeviceId(cycle?.device_id) !== scopedDeviceId
-        || adc === null
-        || !Number.isFinite(completedAt)) {
-      return unavailable('Every completed cycle needs one device-scoped final ADC reading.');
-    }
-    seenCycleIds.add(cycleId);
-    points.push({ adc, completedAt });
+  const points = completed.map((cycle) => ({
+    ntu: Number(cycle.final_turbidity),
+    completedAt: Date.parse(cycle.completed_at || ''),
+  })).sort((left, right) => left.completedAt - right.completedAt);
+
+  if (points.some((point) => !Number.isFinite(point.ntu)
+      || point.ntu < 0 || point.ntu > 3000 || !Number.isFinite(point.completedAt))) {
+    return unavailable('Each completed cycle needs a valid final NTU reading.');
   }
 
-  points.sort((left, right) => left.completedAt - right.completedAt);
-  const clearThreshold = normalizeAdcValue(calibration.clear_threshold_adc);
-  const distanceFromClear = (adc) => validation.direction === 'higher_is_clearer'
-    ? Math.max(0, clearThreshold - adc)
-    : Math.max(0, adc - clearThreshold);
-  const distances = points.map((point) => distanceFromClear(point.adc));
-  const latestDistance = distances[distances.length - 1];
-  if (latestDistance === 0) {
+  const targetNtu = 100;
+  const latest = points[points.length - 1];
+  const previous = points[points.length - 2];
+  if (latest.ntu <= targetNtu) {
     return {
       status: 'target_reached',
-      reason: 'The captured clear-reference threshold has been reached; this does not establish water safety.',
+      reason: 'The provisional 100 NTU project target has been reached. This does not establish water safety.',
       recommendedTotalCycles: completed.length,
       estimatedRemainingCycles: 0,
     };
   }
-
-  if (latestDistance >= distances[distances.length - 2]) {
-    return unavailable('The latest completed cycle did not move toward the captured clear-reference threshold.');
+  if (latest.ntu >= previous.ntu) {
+    return unavailable('The latest completed cycle did not reduce NTU; a remaining-cycle estimate is not supported.');
   }
 
-  const meanIndex = (points.length - 1) / 2;
-  const meanDistance = distances.reduce((sum, value) => sum + value, 0) / distances.length;
-  let variance = 0;
-  let covariance = 0;
-  distances.forEach((distance, index) => {
-    const indexDelta = index - meanIndex;
-    variance += indexDelta * indexDelta;
-    covariance += indexDelta * (distance - meanDistance);
-  });
-  if (!variance) return unavailable('Distinct completed-cycle measurements are needed to estimate a trend.');
-
-  const slope = covariance / variance;
-  if (slope >= 0) return unavailable('The completed-cycle readings do not show improvement toward the captured clear reference.');
-
-  const intercept = meanDistance - slope * meanIndex;
-  const crossingIndex = Math.ceil(-intercept / slope);
-  const latestIndex = points.length - 1;
-  if (!Number.isSafeInteger(crossingIndex) || crossingIndex <= latestIndex) {
-    return unavailable('The measured trend does not support a reliable remaining-cycle estimate.');
+  const averageReduction = (points[0].ntu - latest.ntu) / (points.length - 1);
+  if (!Number.isFinite(averageReduction) || averageReduction <= 0) {
+    return unavailable('The completed-cycle NTU trend does not show a consistent reduction.');
   }
 
-  const estimatedRemainingCycles = crossingIndex - latestIndex;
+  const estimatedRemainingCycles = Math.ceil((latest.ntu - targetNtu) / averageReduction);
+  if (!Number.isSafeInteger(estimatedRemainingCycles) || estimatedRemainingCycles < 0) {
+    return unavailable('The NTU trend does not support a finite cycle estimate.');
+  }
   return {
     status: 'estimated',
-    reason: 'Estimate uses completed-cycle raw ADC readings and the captured clear-reference threshold; it is not a guarantee or water-safety assessment.',
+    reason: 'Estimate uses the average NTU reduction across completed cycles and a provisional 100 NTU project target. It is not a guarantee or water-safety assessment.',
     recommendedTotalCycles: completed.length + estimatedRemainingCycles,
     estimatedRemainingCycles,
   };
