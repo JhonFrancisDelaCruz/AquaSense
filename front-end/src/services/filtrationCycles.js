@@ -40,10 +40,15 @@ export async function getFiltrationCycles({ deviceId, preferOffline = false } = 
       .order('started_at', { ascending: false })
       .limit(1000);
     if (error) throw error;
-    const cloudCycles = (data || []).map((cycle) => ({
-      ...cycle,
-      measurement_unit: cycle.measurement_unit === 'ntu' ? 'ntu' : 'legacy_unknown',
-    }));
+    const cloudCycles = (data || []).map((cycle) => {
+      const isNtuCycle = cycle.measurement_unit === 'ntu';
+      return {
+        ...cycle,
+        initial_turbidity: isNtuCycle ? cycle.initial_turbidity : null,
+        final_turbidity: isNtuCycle ? cycle.final_turbidity : null,
+        measurement_unit: isNtuCycle ? 'ntu' : 'legacy_unknown',
+      };
+    });
     await cacheCloudCycles(scopedDeviceId, cloudCycles);
     const refreshedLocalCycles = await getOfflineCycles(scopedDeviceId);
     return mergeCycles(cloudCycles, refreshedLocalCycles, scopedDeviceId);
