@@ -16,7 +16,19 @@ export function mergeCachedReadings(existingRows, incomingRows, deviceId) {
   const scopedDeviceId = requireDeviceId(deviceId);
   const rows = new Map(
     filterDeviceRecords(existingRows, scopedDeviceId)
-      .map((row) => [readingIdentity(row), row]),
+      .flatMap((row) => {
+        const ntuValue = Number(row?.ntu_value);
+        if (!Number.isFinite(ntuValue) || ntuValue < 0 || ntuValue > 3000) return [];
+        const safeRow = { ...row, ntu_value: ntuValue };
+        delete safeRow.raw_adc;
+        delete safeRow.turbidity_value;
+        delete safeRow.sensor_voltage;
+        delete safeRow.ntu_calibrated;
+        delete safeRow.ntu_estimate;
+        delete safeRow.ntu_estimated;
+        delete safeRow.clarity_percentage;
+        return [[readingIdentity(row), safeRow]];
+      }),
   );
 
   for (const reading of filterDeviceRecords(incomingRows, scopedDeviceId)) {
