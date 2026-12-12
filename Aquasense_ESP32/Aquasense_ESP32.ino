@@ -742,15 +742,13 @@ void notifyBleTurbidity(bool includePersistId) {
   const int payloadLength = snprintf(
     payload,
     sizeof(payload),
-    "T4|%s|%u|%lu|%s|%u|%s|%.2f",
+    "T4|%s|%u|%lu|%s|%u|%s",
     turbidityBleStatusCode(),
     hasNtu ? 1U : 0U,
     epoch,
     persistId,
     hasPersistId ? 1U : 0U,
-    ntuText,
-    latestValid && std::isfinite(latestClarityPercentage)
-      ? latestClarityPercentage : -1.0f);
+    ntuText);
   if (payloadLength < 0 || static_cast<size_t>(payloadLength) >= sizeof(payload)) return;
   bleTurbidity.setValue(
     reinterpret_cast<const uint8_t*>(payload),
@@ -3076,7 +3074,7 @@ bool enqueueReading(const String& readingId, unsigned long epoch) {
     "\",\"recorded_at\":\"" + String(stamp) +
     "\",\"valid\":true,\"mode\":\"analog\",\"ntu_value\":" + String(latestNtu, 2) +
     ",\"water_status\":\"" + classifyWaterQuality(latestNtu) +
-    "\",\"clarity_percentage\":" + String(latestClarityPercentage, 2) + "}";
+    "}";
 
   char path[72];
   char tempPath[76];
