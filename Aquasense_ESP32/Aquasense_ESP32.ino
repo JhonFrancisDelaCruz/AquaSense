@@ -397,6 +397,13 @@ void setup() {
   savedPassword = prefs.getString("password", "");
   rgbMuddyAdcThreshold = prefs.getUShort("rgb_muddy", CLARITY_CLOUDY_REFERENCE_ADC);
   rgbClearAdcThreshold = prefs.getUShort("rgb_clear", CLARITY_CLEAR_REFERENCE_ADC);
+  // Migrate the previous factory calibration once, while preserving user-calibrated values.
+  if (rgbMuddyAdcThreshold == 800 && rgbClearAdcThreshold == 1242) {
+    rgbMuddyAdcThreshold = CLARITY_CLOUDY_REFERENCE_ADC;
+    rgbClearAdcThreshold = CLARITY_CLEAR_REFERENCE_ADC;
+    prefs.putUShort("rgb_muddy", rgbMuddyAdcThreshold);
+    prefs.putUShort("rgb_clear", rgbClearAdcThreshold);
+  }
   if (rgbClearAdcThreshold < rgbMuddyAdcThreshold + 50) {
     rgbMuddyAdcThreshold = CLARITY_CLOUDY_REFERENCE_ADC;
     rgbClearAdcThreshold = CLARITY_CLEAR_REFERENCE_ADC;
@@ -2934,6 +2941,9 @@ void updateOLED() {
     display.print(!strcmp(latestStatusStr, "STABILIZING") ? "STABILIZING" : "Sensor: waiting");
   } else {
     display.printf("Status: %s", latestStatusStr);
+    if (std::isfinite(latestClarityPercentage)) {
+      display.printf(" %.0f%%", latestClarityPercentage);
+    }
   }
 
   const char* cycleLabel = localCycleActive ? "ACTIVE" :
