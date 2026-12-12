@@ -171,10 +171,55 @@ export default function FiltrationCycleSection() {
   if (!activeDeviceId) {
     return (
       <Card>
-        <Text style={[styles.title, { color: colors.textStrong }]}>Filtration Cycles</Text>
-        <Text style={[styles.note, { color: colors.mutedText }]}>
-          Connect to ESP32 to track filtration cycles.
+        <View style={styles.headerRow}>
+          <Text style={[styles.title, { color: colors.textStrong }]}>Filtration Cycles</Text>
+          <Text style={[styles.headerStatus, { color: colors.mutedText }]}>NO DATA</Text>
+        </View>
+
+        <View style={styles.countRow}>
+          <View style={styles.countCopy}>
+            <Text style={[styles.countValue, { color: colors.textStrong }]}>—</Text>
+            <Text style={[styles.countLabel, { color: colors.mutedText }]}>cycle estimate unavailable</Text>
+          </View>
+        </View>
+
+        <Text style={[styles.explanation, { color: colors.mutedText }]}>
+          Filtration progress and cycle recommendations will appear here when sensor data is available.
         </Text>
+
+        <View style={styles.stepper}>
+          {[1, 2, 3].map((stepNumber, index) => (
+            <View key={stepNumber} style={styles.stepGroup}>
+              <View style={styles.stepLineRow}>
+                <View style={[
+                  styles.stepLine,
+                  { backgroundColor: colors.divider },
+                  index === 0 && styles.hiddenStepLine,
+                ]} />
+                <View style={[
+                  styles.stepDot,
+                  { backgroundColor: colors.softSurface, borderColor: colors.buttonBorder },
+                ]}>
+                  <Text style={[styles.stepNumber, { color: colors.mutedText }]}>—</Text>
+                </View>
+                <View style={[
+                  styles.stepLine,
+                  { backgroundColor: colors.divider },
+                  index === 2 && styles.hiddenStepLine,
+                ]} />
+              </View>
+              <Text style={[styles.stepLabel, { color: colors.mutedText }]}>Cycle {stepNumber}</Text>
+            </View>
+          ))}
+        </View>
+
+        <View style={[styles.subStatus, { borderBottomColor: colors.divider }]}>
+          <Text style={[styles.subStatusText, { color: colors.mutedText }]}>No saved cycles</Text>
+          <Text style={[styles.subStatusText, styles.subStatusRight, { color: colors.mutedText }]}>Waiting for data</Text>
+        </View>
+
+        <View style={[styles.divider, { backgroundColor: colors.divider }]} />
+        <Button title="Start Cycle" disabled height={46} />
       </Card>
     );
   }
