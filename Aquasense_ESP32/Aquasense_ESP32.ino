@@ -1,6 +1,7 @@
 // AquaSense - ESP32-S3 analog turbidity monitor -> EMQX Cloud -> Supabase
 
 #include <WiFi.h>
+#include <WebServer.h>
 #include <HTTPClient.h>
 #include <WiFiClientSecure.h>
 #include <PubSubClient.h>
@@ -102,9 +103,13 @@ Preferences prefs;
 Preferences adminAuthPrefs;
 String provisionedDeviceId = AQUASENSE_DEVICE_ID;
 String provisionedDeviceSecret = AQUASENSE_DEVICE_SECRET;
+uint16_t rgbMuddyAdcThreshold = CLARITY_CLOUDY_REFERENCE_ADC;
+uint16_t rgbClearAdcThreshold = CLARITY_CLEAR_REFERENCE_ADC;
 SemaphoreHandle_t bleInputMutex = nullptr;
 WiFiClientSecure mqttTls;
 PubSubClient mqttClient(mqttTls);
+WebServer offlineHttpServer(80);
+bool offlineHttpServerReady = false;
 String deviceMqttTopic =
   String("aquasense/devices/") + AQUASENSE_DEVICE_ID + "/turbidity";
 
@@ -267,7 +272,7 @@ float latestFilteredSensorV = NAN;
 float latestEmaStepV = NAN;
 float latestRawNtu = NAN;      // calculated from the unfiltered window-average voltage
 float latestNtu = NAN;         // calculated from the filtered sensor voltage
-float latestClarityPercentage = NAN;
+float latestClarityPercentage = NAN; // firmware-calculated clarity percentage from ADC references
 bool  latestValid = false;
 const char* invalidWhy = "Starting";
 const char* latestStatusStr = "Starting";
@@ -289,6 +294,9 @@ unsigned long lastOledMs = 0;
 
 // ===================== FUNCTION DECLARATIONS =====================
 void connectWiFi();
+void startOfflineAccessPoint();
+void handleOfflineHttpRequests();
+void sendOfflineJson(int statusCode, const String& body);
 void startBleProvisioning();
 void serviceBleProvisioning();
 void serviceBleTimeSync();
@@ -306,7 +314,7 @@ void notifyBleMode();
 void checkWiFiConnection();
 void readTurbiditySensor();
 void filterSensorReadings();
-const char* classifyWaterQuality(int adc);
+const char* classifyWaterQuality(float sensorVoltage);
 bool isUuidV4(const String& value);
 bool isHexField(const String& value, size_t expectedLength);
 bool isCompleteQueueRecord(const String& payload);
@@ -387,6 +395,21 @@ void setup() {
   prefs.begin("aquasense", false);
   savedSsid = prefs.getString("ssid", "");
   savedPassword = prefs.getString("password", "");
+  rgbMuddyAdcThreshold = prefs.getUShort("rgb_muddy", CLARITY_CLOUDY_REFERENCE_ADC);
+  rgbClearAdcThreshold = prefs.getUShort("rgb_clear", CLARITY_CLEAR_REFERENCE_ADC);
+  // Migrate the old factory reference (800/1242) to the measured clear-water
+  // range for this ESP32-S3 setup. Keep other user-captured calibration pairs.
+  if (rgbClearAdcThreshold > 1100 &&
+      rgbMuddyAdcThreshold >= 600 && rgbMuddyAdcThreshold <= 900) {
+    rgbMuddyAdcThreshold = CLARITY_CLOUDY_REFERENCE_ADC;
+    rgbClearAdcThreshold = CLARITY_CLEAR_REFERENCE_ADC;
+    prefs.putUShort("rgb_muddy", rgbMuddyAdcThreshold);
+    prefs.putUShort("rgb_clear", rgbClearAdcThreshold);
+  }
+  if (rgbClearAdcThreshold < rgbMuddyAdcThreshold + 50) {
+    rgbMuddyAdcThreshold = CLARITY_CLOUDY_REFERENCE_ADC;
+    rgbClearAdcThreshold = CLARITY_CLEAR_REFERENCE_ADC;
+  }
   provisionedDeviceId = prefs.getString("device_id", AQUASENSE_DEVICE_ID);
   provisionedDeviceSecret = prefs.getString("device_secret", AQUASENSE_DEVICE_SECRET);
   if (provisionedDeviceId.length() != 36 ||
@@ -447,14 +470,16 @@ void setup() {
   Serial.printf("[INFO] Analog-only sensor input on GPIO%d; status=%s until configured calibration limits are supplied.\n",
                 SENSOR_PIN, TURBIDITY_CALIBRATED ? "calibrated" : "uncalibrated");
   Serial.println("[INFO] NTU reporting is disabled until the conversion is validated with known-NTU reference solutions.");
+  startOfflineAccessPoint();
   if (savedSsid.length()) connectWiFi();
-  else Serial.println("[WIFI] Not configured. Open Settings in the app to provision Wi-Fi over BLE.");
+  else Serial.println("[WIFI] No internet network configured. Offline AP remains available.");
 }
 
 void loop() {
   handleProvisioningSerial();
   readTurbiditySensor();
   checkWiFiConnection();
+  handleOfflineHttpRequests();
   serviceBleAdvertising();
   serviceBleTimeSync();
   serviceBleProvisioning();
@@ -472,8 +497,179 @@ void loop() {
 
 // ===================== WI-FI & BLE (CORE 4.0) =====================
 
+void sendOfflineJson(int statusCode, const String& body) {
+  offlineHttpServer.sendHeader("Access-Control-Allow-Origin", "*");
+  offlineHttpServer.sendHeader("Cache-Control", "no-store");
+  offlineHttpServer.send(statusCode, "application/json", body);
+}
+
+void startOfflineAccessPoint() {
+  WiFi.mode(WIFI_AP_STA);
+  const bool started = WiFi.softAP(AQUASENSE_AP_SSID, AQUASENSE_AP_PASSWORD);
+  if (!started) {
+    Serial.println("[AP] Failed to start AquaSense offline hotspot");
+    return;
+  }
+
+  offlineHttpServer.on("/api/v1/sensor/settings", HTTP_GET, []() {
+    String body = "{\"device_id\":\"" + provisionedDeviceId + "\",\"muddy_adc\":" + String(rgbMuddyAdcThreshold);
+    body += ",\"clear_adc\":" + String(rgbClearAdcThreshold);
+    body += ",\"adc_higher_is_clearer\":true}";
+    sendOfflineJson(200, body);
+  });
+
+  offlineHttpServer.on("/api/v1/sensor/settings", HTTP_POST, []() {
+    if (!offlineHttpServer.hasArg("muddy_adc") || !offlineHttpServer.hasArg("clear_adc")) {
+      sendOfflineJson(400, "{\"error\":\"missing_thresholds\"}");
+      return;
+    }
+    const int muddy = offlineHttpServer.arg("muddy_adc").toInt();
+    const int clear = offlineHttpServer.arg("clear_adc").toInt();
+    if (muddy < 0 || clear > 4095 || muddy > 4095 || clear < 0 ||
+        clear - muddy < 50) {
+      sendOfflineJson(400, "{\"error\":\"invalid_thresholds\",\"message\":\"Clear threshold must be at least 50 ADC counts above muddy threshold.\"}");
+      return;
+    }
+    if (!prefs.putUShort("rgb_muddy", static_cast<uint16_t>(muddy)) ||
+        !prefs.putUShort("rgb_clear", static_cast<uint16_t>(clear))) {
+      sendOfflineJson(500, "{\"error\":\"settings_save_failed\"}");
+      return;
+    }
+    rgbMuddyAdcThreshold = static_cast<uint16_t>(muddy);
+    rgbClearAdcThreshold = static_cast<uint16_t>(clear);
+    sendOfflineJson(200, "{\"success\":true}");
+  });
+
+  offlineHttpServer.on("/api/v1/status", HTTP_GET, []() {
+    const bool sensorReady = latestAdc >= 0;
+    String body = "{\"connected\":true,\"sensor_connected\":";
+    body += sensorReady ? "true" : "false";
+    body += ",\"wifi_ap\":true,\"internet\":";
+    body += WiFi.status() == WL_CONNECTED ? "true" : "false";
+    body += "}";
+    sendOfflineJson(200, body);
+  });
+
+  offlineHttpServer.on("/api/v1/readings/current", HTTP_GET, []() {
+    String body = "{\"device_id\":\"" + provisionedDeviceId + "\",";
+    body += "\"raw_adc\":" + String(latestAdc);
+    body += ",\"raw_adc_instant\":" + String(latestRawAdc);
+    body += ",\"spread\":" + String(latestSpread);
+    body += ",\"valid\":" + String(latestValid ? "true" : "false");
+    const bool hasNtuEstimate = latestValid && std::isfinite(latestNtu) &&
+      latestNtu >= 0.0f && latestNtu <= AQUASENSE_NTU_MAX_VALUE;
+    const bool hasNtu = TURBIDITY_NTU_CALIBRATED && hasNtuEstimate;
+    body += ",\"ntu_value\":";
+    body += hasNtu ? String(latestNtu, 2) : "null";
+    body += ",\"ntu_calibrated\":" + String(hasNtu ? "true" : "false");
+    body += ",\"ntu_estimate\":";
+    body += hasNtuEstimate ? String(latestNtu, 2) : "null";
+    body += ",\"ntu_estimated\":" + String(hasNtuEstimate ? "true" : "false");
+    body += ",\"sensor_voltage\":";
+    body += std::isfinite(latestSensorV) ? String(latestSensorV, 3) : "null";
+    body += ",\"clarity_percentage\":";
+    body += std::isfinite(latestClarityPercentage) ? String(latestClarityPercentage, 2) : "null";
+    body += ",\"water_status\":\"" + String(latestStatusStr) + "\"";
+    body += ",\"data_source\":\"physical_sensor\"";
+    body += ",\"created_at_epoch\":" + String(isTimeSynced() ? static_cast<unsigned long>(time(nullptr)) : 0UL);
+    body += "}";
+    sendOfflineJson(latestAdc >= 0 ? 200 : 503, body);
+  });
+
+  offlineHttpServer.on("/api/v1/device", HTTP_GET, []() {
+    String body = "{\"device_id\":\"" + provisionedDeviceId + "\"";
+    body += ",\"name\":\"AquaSense-ESP32\",\"firmware\":\"esp32-s3\"";
+    body += ",\"ap_ssid\":\"" + String(AQUASENSE_AP_SSID) + "\"";
+    body += ",\"ap_ip\":\"" + WiFi.softAPIP().toString() + "\"}";
+    sendOfflineJson(200, body);
+  });
+
+  offlineHttpServer.on("/api/v1/cycles", HTTP_GET, []() {
+    String body = "{\"device_id\":\"" + provisionedDeviceId + "\",\"active\":";
+    body += localCycleActive ? "true" : "false";
+    body += ",\"cycle_number\":" + String(localCycleNumber);
+    body += ",\"status\":\"" + localCycleState + "\"";
+    body += ",\"initial_adc\":" + String(localCycleInitialAdc);
+    body += ",\"final_adc\":" + String(localCycleFinalAdc);
+    body += ",\"started_at_epoch\":" + String(localCycleStartedEpoch);
+    body += ",\"completed_at_epoch\":" + String(localCycleEndedEpoch);
+    body += ",\"start_operation_id\":\"" + localCycleLastStartOpId + "\"";
+    body += ",\"end_operation_id\":\"" + localCycleLastEndOpId + "\"}";
+    sendOfflineJson(200, body);
+  });
+
+  // Local cycle actions are accepted only over the password-protected ESP32 AP.
+  // The app still enforces signed-in Owner access before sending these commands.
+  offlineHttpServer.on("/api/v1/cycles/action", HTTP_POST, []() {
+    String action = offlineHttpServer.arg("action");
+    String operationId = offlineHttpServer.arg("operation_id");
+    action.trim();
+    operationId.trim();
+    if (!isUuidV4(operationId) ||
+        (action != "start" && action != "complete" && action != "cancel")) {
+      sendOfflineJson(400, "{\"error\":\"invalid_cycle_command\"}");
+      return;
+    }
+
+    if (action == "start") {
+      if (operationId == localCycleLastStartOpId) {
+        sendOfflineJson(200, "{\"success\":true,\"operation_id\":\"" + operationId + "\",\"status\":\"" + localCycleState + "\"}");
+        return;
+      }
+      if (localCycleActive) {
+        sendOfflineJson(409, "{\"error\":\"cycle_already_active\"}");
+        return;
+      }
+      localCycleNumber++;
+      localCycleActive = true;
+      localCycleState = "in_progress";
+      localCycleStartedEpoch = isTimeSynced() ? static_cast<unsigned long>(time(nullptr)) : 0UL;
+      localCycleEndedEpoch = 0;
+      localCycleInitialAdc = latestValid && latestAdc >= 0 && latestAdc <= 4095 ? latestAdc : -1;
+      localCycleFinalAdc = -1;
+      localCycleLastStartOpId = operationId;
+      localCycleLastEndOpId = "";
+    } else {
+      const String expectedState = action == "complete" ? "completed" : "cancelled";
+      if (operationId == localCycleLastEndOpId && localCycleState == expectedState) {
+        sendOfflineJson(200, "{\"success\":true,\"operation_id\":\"" + operationId + "\",\"status\":\"" + localCycleState + "\"}");
+        return;
+      }
+      if (!localCycleActive) {
+        sendOfflineJson(409, "{\"error\":\"no_active_cycle\"}");
+        return;
+      }
+      localCycleActive = false;
+      localCycleState = expectedState;
+      localCycleEndedEpoch = isTimeSynced() ? static_cast<unsigned long>(time(nullptr)) : 0UL;
+      localCycleFinalAdc = action == "complete" && latestValid && latestAdc >= 0 && latestAdc <= 4095
+        ? latestAdc : -1;
+      localCycleLastEndOpId = operationId;
+    }
+
+    saveLocalCycleState();
+    String response = "{\"success\":true,\"device_id\":\"" + provisionedDeviceId + "\",";
+    response += "\"operation_id\":\"" + operationId + "\",\"active\":";
+    response += localCycleActive ? "true" : "false";
+    response += ",\"cycle_number\":" + String(localCycleNumber);
+    response += ",\"status\":\"" + localCycleState + "\"}";
+    sendOfflineJson(200, response);
+  });
+
+  offlineHttpServer.onNotFound([]() {
+    sendOfflineJson(404, "{\"error\":\"not_found\"}");
+  });
+  offlineHttpServer.begin();
+  offlineHttpServerReady = true;
+  Serial.printf("[AP] %s started at %s\n", AQUASENSE_AP_SSID, WiFi.softAPIP().toString().c_str());
+}
+
+void handleOfflineHttpRequests() {
+  if (offlineHttpServerReady) offlineHttpServer.handleClient();
+}
+
 void connectWiFi() {
-  WiFi.mode(WIFI_STA);
+  WiFi.mode(WIFI_AP_STA);
   WiFi.setAutoReconnect(true);
   WiFi.begin(savedSsid.c_str(), savedPassword.c_str());
   lastWifiAttemptMs = millis();
@@ -556,45 +752,28 @@ void notifyBleTurbidity(bool includePersistId) {
     : (isTimeSynced() ? static_cast<unsigned long>(time(nullptr)) : 0UL);
   const bool hasPersistId = includePersistId && latestPersistReadingId.length() == 36;
   const char* persistId = hasPersistId ? latestPersistReadingId.c_str() : "";
-  const float sensorVoltage = latestValid
-    && std::isfinite(latestFilteredSensorV)
-    && latestFilteredSensorV >= 0.0f
-    && latestFilteredSensorV <= AQUASENSE_SENSOR_MAX_OUTPUT_VOLTS
-    ? latestFilteredSensorV : -1.0f;
-  const bool ntuCalibrated = TURBIDITY_NTU_CALIBRATED
-    && latestValid && std::isfinite(latestNtu);
-  const float turbidityNtu = ntuCalibrated
-    ? latestNtu : -1.0f;
-  const float clarityPercentage = latestValid
-    ? latestClarityPercentage : NAN;
+  const bool hasNtu = TURBIDITY_NTU_CALIBRATED && latestValid && std::isfinite(latestNtu)
+    && latestNtu >= 0.0f && latestNtu <= AQUASENSE_NTU_MAX_VALUE;
+  const float turbidityNtu = hasNtu ? latestNtu : -1.0f;
   char ntuText[24];
-  char clarityText[24];
-  if (ntuCalibrated) {
+  if (hasNtu) {
     snprintf(ntuText, sizeof(ntuText), "%.2f", turbidityNtu);
   } else {
     snprintf(ntuText, sizeof(ntuText), "null");
   }
-  if (std::isfinite(clarityPercentage)) {
-    snprintf(clarityText, sizeof(clarityText), "%.2f", clarityPercentage);
-  } else {
-    snprintf(clarityText, sizeof(clarityText), "null");
-  }
-  char payload[184];
+  char payload[128];
   const int payloadLength = snprintf(
     payload,
     sizeof(payload),
-    "T2|%s|%u|%d|%lu|%s|%u|%.3f|%s|%u|%s|%d",
+    "T4|%s|%u|%lu|%s|%u|%s|%.2f",
     turbidityBleStatusCode(),
-    latestValid ? 1U : 0U,
-    latestSpread,
+    hasNtu ? 1U : 0U,
     epoch,
     persistId,
     hasPersistId ? 1U : 0U,
-    sensorVoltage,
     ntuText,
-    ntuCalibrated ? 1U : 0U,
-    clarityText,
-    latestAdc);
+    latestValid && std::isfinite(latestClarityPercentage)
+      ? latestClarityPercentage : -1.0f);
   if (payloadLength < 0 || static_cast<size_t>(payloadLength) >= sizeof(payload)) return;
   bleTurbidity.setValue(
     reinterpret_cast<const uint8_t*>(payload),
@@ -634,8 +813,8 @@ void notifyBleCycleState(const String& opId) {
 void loadLocalCycleState() {
   localCycleActive = prefs.getBool("cyc_act", false);
   localCycleNumber = prefs.getUInt("cyc_num", 0);
-  localCycleInitialAdc = prefs.getInt("cyc_init", -1);
-  localCycleFinalAdc = prefs.getInt("cyc_fin", -1);
+  localCycleInitialAdc = prefs.getInt("cyc_init_adc", -1);
+  localCycleFinalAdc = prefs.getInt("cyc_fin_adc", -1);
   localCycleStartedEpoch = prefs.getULong("cyc_st", 0);
   localCycleEndedEpoch = prefs.getULong("cyc_end", 0);
   localCycleState = prefs.getString("cyc_st_str", localCycleActive ? "in_progress" : "idle");
@@ -666,8 +845,8 @@ void loadLocalCycleState() {
 void saveLocalCycleState() {
   prefs.putBool("cyc_act", localCycleActive);
   prefs.putUInt("cyc_num", localCycleNumber);
-  prefs.putInt("cyc_init", localCycleInitialAdc);
-  prefs.putInt("cyc_fin", localCycleFinalAdc);
+  prefs.putInt("cyc_init_adc", localCycleInitialAdc);
+  prefs.putInt("cyc_fin_adc", localCycleFinalAdc);
   prefs.putULong("cyc_st", localCycleStartedEpoch);
   prefs.putULong("cyc_end", localCycleEndedEpoch);
   prefs.putString("cyc_st_str", localCycleState);
@@ -703,7 +882,7 @@ BleAdminPeerState* findBleAdminPeer(uint16_t connectionHandle, bool create) {
 }
 
 bool validAdminConnection(const BLEConnInfo& conn) {
-  return conn.isEncrypted() && conn.isAuthenticated() && conn.isBonded();
+  return conn.isEncrypted() && conn.isAuthenticated();
 }
 
 void clearPeerAdminAuthorization(BleAdminPeerState& peer) {
@@ -1679,7 +1858,11 @@ void startBleProvisioning() {
   security.setIOCapability(BLEIOCapability::DisplayOnly);
   security.setRandomPassKey();
   security.regenPassKeyOnConnect(true);
-  security.setAuthenticationMode(true, true, true);
+  // Do not persist phone bonds: require a fresh authenticated passkey on each connection.
+  security.setAuthenticationMode(false, true, true);
+  // Remove bonds created by older firmware so they cannot silently bypass the new passkey flow.
+  (void)security.deleteAllBonds();
+  Serial.println("[BLE] Old pairing bonds cleared; fresh passkey required for each connection.");
   security.onPassKeyDisplay([](const BLEConnInfo& conn, uint32_t passkey) {
     (void)conn;
     blePairingPasskey = passkey;
@@ -2379,7 +2562,7 @@ void serviceCycleCommand() {
           localCycleNumber++;
           localCycleActive = true;
           localCycleState = "in_progress";
-          localCycleInitialAdc = latestValid ? latestAdc : -1;
+          localCycleInitialAdc = latestValid && latestAdc >= 0 && latestAdc <= 4095 ? latestAdc : -1;
           localCycleFinalAdc = -1;
           localCycleStartedEpoch = nowEpoch;
           localCycleEndedEpoch = 0;
@@ -2387,7 +2570,7 @@ void serviceCycleCommand() {
         } else {
           localCycleActive = false;
           localCycleState = (action == "complete") ? "completed" : "cancelled";
-          localCycleFinalAdc = (action == "complete" && latestValid) ? latestAdc : -1;
+          localCycleFinalAdc = (action == "complete" && latestValid && latestAdc >= 0 && latestAdc <= 4095) ? latestAdc : -1;
           localCycleEndedEpoch = nowEpoch;
           localCycleLastEndOpId = operationId;
         }
@@ -2421,7 +2604,7 @@ void serviceCycleCommand() {
     localCycleActive = true;
     localCycleState = "in_progress";
     localCycleMode = "offline";
-    localCycleInitialAdc = latestValid ? latestAdc : -1;
+    localCycleInitialAdc = latestValid && latestAdc >= 0 && latestAdc <= 4095 ? latestAdc : -1;
     localCycleFinalAdc = -1;
     localCycleStartedEpoch = nowEpoch;
     localCycleEndedEpoch = 0;
@@ -2444,7 +2627,7 @@ void serviceCycleCommand() {
     localCycleActive = false;
     localCycleState = "completed";
     localCycleMode = "offline";
-    localCycleFinalAdc = latestValid ? latestAdc : -1;
+    localCycleFinalAdc = latestValid && latestAdc >= 0 && latestAdc <= 4095 ? latestAdc : -1;
     localCycleEndedEpoch = nowEpoch;
     localCycleLastEndOpId = operationId;
     saveLocalCycleState();
@@ -2485,18 +2668,20 @@ void setRgbColor(uint8_t r, uint8_t g, uint8_t b) {
 }
 
 void updateRgbStatus() {
-  if (provisioningActive) {
-    setRgbColor(0, 255, 255);
+  if (provisioningActive || !latestValid || latestAdc < 0) {
+    setRgbColor(0, 0, 255); // Blue: standby or unavailable sensor
     return;
   }
-  if (!latestValid) {
-    setRgbColor(0, 0, 255);
-    return;
+
+  // Higher ADC counts indicate clearer water on this SEN0189 installation.
+  // The middle band is blue because the physical LED has only three colors.
+  if (latestAdc >= rgbClearAdcThreshold) {
+    setRgbColor(0, 255, 0); // Green: clearer
+  } else if (latestAdc <= rgbMuddyAdcThreshold) {
+    setRgbColor(255, 0, 0); // Red: muddy
+  } else {
+    setRgbColor(0, 0, 255); // Blue: intermediate / standby
   }
-  if (!strcmp(latestStatusStr, "Good")) setRgbColor(0, 255, 0);
-  else if (!strcmp(latestStatusStr, "Warning")) setRgbColor(255, 255, 0);
-  else if (!strcmp(latestStatusStr, "Poor")) setRgbColor(255, 0, 0);
-  else setRgbColor(0, 0, 255);
 }
 
 // ===================== SENSOR =====================
@@ -2606,6 +2791,7 @@ void filterSensorReadings() {
     latestEmaStepV = NAN;
     latestRawNtu = NAN;
     latestNtu = NAN;
+    latestClarityPercentage = NAN;
     previousWindowAdc = -1;
     stableWindowCount = 0;
   } else if (latestSpread > TURBIDITY_MAX_SPREAD_ADC) {
@@ -2640,87 +2826,55 @@ void filterSensorReadings() {
     stableWindowCount = nextStableWindowCount;
     previousWindowAdc = latestAdc;
     latestValid = stableWindowCount >= TURBIDITY_STABILITY_WINDOWS;
+    latestClarityPercentage = latestValid
+      ? clarityPercentageFromAdc(latestAdc, rgbClearAdcThreshold, rgbMuddyAdcThreshold)
+      : NAN;
     if (latestValid) {
       invalidWhy = "OK";
-      latestStatusStr = classifyWaterQuality(latestAdc);
+      latestStatusStr = classifyWaterQuality(latestClarityPercentage);
     } else {
       invalidWhy = "STABILIZING";
       latestStatusStr = "STABILIZING";
     }
   }
 
-  latestRawNtu = latestValid && TURBIDITY_NTU_CALIBRATED
+  // NTU is an estimate; clarity percentage drives the Good/Warning/Poor indicator.
+  // ADC and voltage remain internal and are not displayed.
+  latestRawNtu = latestValid
     ? calculateNTU(latestSensorV, TURBIDITY_V_CLEAR_VOLTS)
     : NAN;
-  latestNtu = latestValid && TURBIDITY_NTU_CALIBRATED
+  latestNtu = latestValid
     ? calculateNTU(latestFilteredSensorV, TURBIDITY_V_CLEAR_VOLTS)
     : NAN;
-  latestClarityPercentage = latestValid
-    ? clarityPercentageFromAdc(
-        latestAdc,
-        CLARITY_CLEAR_REFERENCE_ADC,
-        CLARITY_CLOUDY_REFERENCE_ADC)
-    : NAN;
-
-  const char* calibrationStatus = TURBIDITY_NTU_CALIBRATED
-    && isValidCleanWaterVoltage(TURBIDITY_V_CLEAR_VOLTS)
-    ? "validated" : "required";
+  const char* calculationStatus = isValidCleanWaterVoltage(TURBIDITY_V_CLEAR_VOLTS)
+    ? "ready" : "reference_invalid";
   const char* stabilityStatus = latestValid
     ? "stable"
     : (!strcmp(invalidWhy, "STABILIZING") ? "STABILIZING" :
        !strcmp(invalidWhy, "Unstable") ? "unstable" : "invalid");
-  if (latestValid) {
-    if (std::isfinite(latestNtu)) {
-      Serial.printf("[SENSOR] raw_adc=%d window_adc_avg=%d trim_adc_min=%d trim_adc_max=%d gpio4_mv=%.0f sensor_v=%.3f median_v=%.3f filtered_v=%.3f ema_step_v=%.3f window_ntu=%.2f filtered_ntu=%.2f ntu=%.2f spread_adc=%d samples=%d trim=%d median_window=%u window_ms=%lu stable_windows=%u/%u filter=%s ema_alpha=%.2f valid=yes status=%s stability=%s ntu_calibration=%s\n",
-                    latestRawAdc, latestAdc, sampleBufAdc[start], sampleBufAdc[end - 1],
-                    latestGpio4Mv, latestSensorV, latestMedianSensorV,
-                    latestFilteredSensorV, latestEmaStepV, latestRawNtu, latestNtu, latestNtu,
-                    latestSpread, NUM_SAMPLES, TRIM_COUNT,
-                    static_cast<unsigned>(TURBIDITY_MEDIAN_WINDOW_SIZE),
-                    static_cast<unsigned long>(NUM_SAMPLES * TURBIDITY_SAMPLE_INTERVAL_MS),
-                    static_cast<unsigned>(stableWindowCount),
-                    static_cast<unsigned>(TURBIDITY_STABILITY_WINDOWS),
-                    filterResponse, TURBIDITY_EMA_ALPHA, latestStatusStr, stabilityStatus,
-                    calibrationStatus);
-    } else {
-      Serial.printf("[SENSOR] raw_adc=%d window_adc_avg=%d trim_adc_min=%d trim_adc_max=%d gpio4_mv=%.0f sensor_v=%.3f median_v=%.3f filtered_v=%.3f ema_step_v=%.3f window_ntu=unavailable filtered_ntu=unavailable ntu=unavailable spread_adc=%d samples=%d trim=%d median_window=%u window_ms=%lu stable_windows=%u/%u filter=%s ema_alpha=%.2f valid=yes status=%s stability=%s ntu_calibration=%s\n",
-                    latestRawAdc, latestAdc, sampleBufAdc[start], sampleBufAdc[end - 1],
-                    latestGpio4Mv, latestSensorV, latestMedianSensorV,
-                    latestFilteredSensorV, latestEmaStepV, latestSpread, NUM_SAMPLES, TRIM_COUNT,
-                    static_cast<unsigned>(TURBIDITY_MEDIAN_WINDOW_SIZE),
-                    static_cast<unsigned long>(NUM_SAMPLES * TURBIDITY_SAMPLE_INTERVAL_MS),
-                    static_cast<unsigned>(stableWindowCount),
-                    static_cast<unsigned>(TURBIDITY_STABILITY_WINDOWS),
-                    filterResponse, TURBIDITY_EMA_ALPHA, latestStatusStr, stabilityStatus,
-                    calibrationStatus);
-    }
-  } else {
-    Serial.printf("[SENSOR] raw_adc=%d window_adc_avg=%d trim_adc_min=%d trim_adc_max=%d gpio4_mv=%.0f sensor_v=%.3f median_v=%.3f filtered_v=%.3f ema_step_v=%.3f window_ntu=unavailable filtered_ntu=unavailable ntu=unavailable spread_adc=%d samples=%d trim=%d median_window=%u window_ms=%lu stable_windows=%u/%u filter=%s ema_alpha=%.2f valid=no status=%s stability=%s ntu_calibration=%s\n",
-                  latestRawAdc, latestAdc, sampleBufAdc[start], sampleBufAdc[end - 1],
-                  latestGpio4Mv, latestSensorV, latestMedianSensorV,
-                  latestFilteredSensorV, latestEmaStepV, latestSpread, NUM_SAMPLES, TRIM_COUNT,
-                  static_cast<unsigned>(TURBIDITY_MEDIAN_WINDOW_SIZE),
-                  static_cast<unsigned long>(NUM_SAMPLES * TURBIDITY_SAMPLE_INTERVAL_MS),
-                  static_cast<unsigned>(stableWindowCount),
-                  static_cast<unsigned>(TURBIDITY_STABILITY_WINDOWS),
-                  filterResponse, TURBIDITY_EMA_ALPHA, latestStatusStr, stabilityStatus,
-                  calibrationStatus);
-  }
+  Serial.printf(
+    "[SENSOR] ntu=%s%.2f valid=%s status=%s stability=%s filter=%s calculation=%s\\n",
+    latestValid && std::isfinite(latestNtu) ? "" : "unavailable ",
+    latestValid && std::isfinite(latestNtu) ? latestNtu : 0.0f,
+    latestValid ? "yes" : "no",
+    latestStatusStr,
+    stabilityStatus,
+    filterResponse,
+    calculationStatus);
 }
 
 // ===================== CLASSIFICATION =====================
 
-const char* classifyWaterQuality(int adc) {
+const char* classifyWaterQuality(float clarityPercentage) {
   if (!latestValid) return invalidWhy;
-  if (!TURBIDITY_CALIBRATED) return "Uncalibrated";
-  if (TURBIDITY_ADC_HIGHER_IS_CLEARER) {
-    if (adc >= TURBIDITY_GOOD_LIMIT_ADC) return "Good";
-    if (adc <= TURBIDITY_POOR_LIMIT_ADC) return "Poor";
-  } else {
-    if (adc <= TURBIDITY_GOOD_LIMIT_ADC) return "Good";
-    if (adc >= TURBIDITY_POOR_LIMIT_ADC) return "Poor";
+  if (!std::isfinite(clarityPercentage) ||
+      clarityPercentage < 0.0f || clarityPercentage > 100.0f) {
+    return "Uncalibrated";
   }
-  return "Warning";
+  // Relative clarity indicator thresholds; these are not drinking-water standards.
+  if (clarityPercentage >= TURBIDITY_CLARITY_GOOD_MIN_PERCENT) return "Good";
+  if (clarityPercentage >= TURBIDITY_CLARITY_WARNING_MIN_PERCENT) return "Warning";
+  return "Poor";
 }
 
 // ===================== OLED =====================
@@ -2769,56 +2923,29 @@ void updateOLED() {
 
   display.setTextSize(1);
   display.setCursor(0, 12);
-  display.print("Turbidity");
+  display.print("Estimated turbidity");
 
-    display.setCursor(80, 12);
-  if (std::isfinite(latestSensorV)) {
-    display.printf("%.2f V", latestSensorV);
-  } else {
-    display.print("-- V");
-  }
-
-  const bool calibrationReady = isValidCleanWaterVoltage(TURBIDITY_V_CLEAR_VOLTS);
-  if (!calibrationReady) {
-    display.setTextSize(2);
-    display.setCursor(0, 22);
-    display.print("CALIBRATE");
+  display.setTextSize(3);
+  display.setCursor(0, 23);
+  if (latestValid && std::isfinite(latestNtu) &&
+      latestNtu >= 0.0f && latestNtu <= AQUASENSE_NTU_MAX_VALUE) {
+    display.printf("%.0f", latestNtu);
     display.setTextSize(1);
-    display.setCursor(0, 40);
-    if (std::isfinite(latestSensorV) &&
-        latestSensorV >= 0.0f &&
-        latestSensorV <= AQUASENSE_SENSOR_MAX_OUTPUT_VOLTS) {
-      display.printf("Sensor: %.2f V", latestSensorV);
-    } else {
-      display.print("Sensor: -- V");
-    }
-  } else {
-    display.setTextSize(3);
-    display.setCursor(0, 22);
-    if (latestValid && std::isfinite(latestNtu)) {
-      if (latestNtu < 999.95f) {
-        display.printf("%.1f", latestNtu);
-      } else if (latestNtu < 1000.0f) {
-        display.print("999.9");
-      } else {
-        display.printf("%.0f", latestNtu);
-      }
-    } else {
-      display.print("--");
-    }
-    display.setTextSize(1);
-    display.setCursor(100, 38);
+    display.setCursor(83, 36);
     display.print("NTU");
+  } else {
+    display.print("--");
   }
 
   display.setTextSize(1);
   display.setCursor(0, 48);
-  if (latestValid) {
-    display.printf("Water: %s", latestStatusStr);
-  } else if (!strcmp(latestStatusStr, "STABILIZING")) {
-    display.print("STABILIZING");
+  if (!latestValid || !std::isfinite(latestNtu)) {
+    display.print(!strcmp(latestStatusStr, "STABILIZING") ? "STABILIZING" : "Sensor: waiting");
   } else {
-    display.print(invalidWhy);
+    display.printf("Status: %s", latestStatusStr);
+    if (std::isfinite(latestClarityPercentage)) {
+      display.printf(" %.0f%%", latestClarityPercentage);
+    }
   }
 
   const char* cycleLabel = localCycleActive ? "ACTIVE" :
@@ -2848,7 +2975,7 @@ void handleSendSchedule() {
       } else if (!storageOk) {
       } else if (enqueueReading(latestPersistReadingId, latestPersistEpoch)) {
         Serial.printf("[QUEUE] Captured sensor reading (%s) for later MQTT delivery\n",
-                      classifyWaterQuality(latestAdc));
+                      classifyWaterQuality(latestClarityPercentage));
       } else {
       }
     }
@@ -2907,20 +3034,13 @@ bool isCompleteQueueRecord(const String& payload) {
       timestamp[10] != 'T' || timestamp[13] != ':' || timestamp[16] != ':' ||
       timestamp[19] != 'Z') return false;
 
-  const int turbidityKey = payload.indexOf("\"turbidity_value\":");
-  const int rawAdcKey = payload.indexOf("\"raw_adc\":");
-  const int adcKey = turbidityKey >= 0 ? turbidityKey : rawAdcKey;
-  if (adcKey < 0) return false;
-  if (adcKey >= 0) {
-    const char* fieldName = turbidityKey >= 0
-      ? "\"turbidity_value\":"
-      : "\"raw_adc\":";
-    const char* adcStart = payload.c_str() + adcKey + strlen(fieldName);
-    char* adcEnd = nullptr;
-    const long adc = strtol(adcStart, &adcEnd, 10);
-    if (adcEnd == adcStart || (*adcEnd != ',' && *adcEnd != '}') ||
-        adc < 0 || adc > 4095) return false;
-  }
+  const int ntuKey = payload.indexOf("\"ntu_value\":");
+  if (ntuKey < 0) return false;
+  const char* ntuStart = payload.c_str() + ntuKey + strlen("\"ntu_value\":");
+  char* ntuEnd = nullptr;
+  const float ntu = strtof(ntuStart, &ntuEnd);
+  if (ntuEnd == ntuStart || (*ntuEnd != ',' && *ntuEnd != '}') ||
+      !std::isfinite(ntu) || ntu < 0.0f || ntu > AQUASENSE_NTU_MAX_VALUE) return false;
 
   return payload.indexOf("\"water_status\":\"Good\"") >= 0 ||
          payload.indexOf("\"water_status\":\"Warning\"") >= 0 ||
@@ -2998,25 +3118,15 @@ bool enqueueReading(const String& readingId, unsigned long epoch) {
   char stamp[25];
   strftime(stamp, sizeof(stamp), "%Y-%m-%dT%H:%M:%SZ", &utc);
 
-  const bool ntuCalibrated = TURBIDITY_NTU_CALIBRATED
-    && latestValid && std::isfinite(latestNtu);
-  const String ntuJson = ntuCalibrated
-    ? String(latestNtu, 2)
-    : String("null");
-  const String clarityJson = latestValid && std::isfinite(latestClarityPercentage)
-    ? String(latestClarityPercentage, 2)
-    : String("null");
+  const bool hasNtu = TURBIDITY_NTU_CALIBRATED && latestValid && std::isfinite(latestNtu)
+    && latestNtu >= 0.0f && latestNtu <= AQUASENSE_NTU_MAX_VALUE;
+  if (!hasNtu) return false;
   String payload = "{\"device\":\"ESP32-S3\",\"device_id\":\"" + provisionedDeviceId +
     "\",\"reading_id\":\"" + readingId + "\",\"timestamp\":\"" + String(stamp) +
     "\",\"recorded_at\":\"" + String(stamp) +
-    "\",\"valid\":true,\"mode\":\"analog\",\"ntu_value\":" + ntuJson +
-    ",\"ntu_calibrated\":" + String(ntuCalibrated ? "true" : "false") +
-    ",\"clarity_percentage\":" + clarityJson +
-    ",\"turbidity_value\":" + String(latestAdc) +
-    ",\"voltage\":" + String(latestSensorV, 3) +
-    ",\"filtered_voltage\":" + String(latestFilteredSensorV, 3) +
-    ",\"sensor_voltage\":" + String(latestFilteredSensorV, 3) +
-    ",\"water_status\":\"" + classifyWaterQuality(latestAdc) + "\"}";
+    "\",\"valid\":true,\"mode\":\"analog\",\"ntu_value\":" + String(latestNtu, 2) +
+    ",\"water_status\":\"" + classifyWaterQuality(latestClarityPercentage) +
+    "\",\"clarity_percentage\":" + String(latestClarityPercentage, 2) + "}";
 
   char path[72];
   char tempPath[76];

@@ -131,13 +131,39 @@ export function calculateRelativeClarity(rawAdc, calibration) {
   return calculateClarityResult(rawAdc, calibration).percentage;
 }
 
-export function calculateClarityResult(rawAdc, _calibration) {
-  const clearReference = CLARITY_CALIBRATION_ENDPOINTS.clear_reference_adc;
-  const cloudyReference = CLARITY_CALIBRATION_ENDPOINTS.cloudy_reference_adc;
+export function calculateClarityResult(rawAdc, calibration) {
+  const hasClearReference = calibration?.clear_reference_adc !== null
+    && calibration?.clear_reference_adc !== undefined
+    && calibration?.clear_reference_adc !== '';
+  const hasCloudyReference = calibration?.cloudy_reference_adc !== null
+    && calibration?.cloudy_reference_adc !== undefined
+    && calibration?.cloudy_reference_adc !== '';
+  const hasInvalidReference = (hasClearReference
+      && normalizeAdcValue(calibration.clear_reference_adc) === null)
+    || (hasCloudyReference
+      && normalizeAdcValue(calibration.cloudy_reference_adc) === null);
+  const hasCapturedReferences = normalizeAdcValue(calibration?.clear_reference_adc) !== null
+    && normalizeAdcValue(calibration?.cloudy_reference_adc) !== null;
+  const validation = hasCapturedReferences ? validateSensorCalibration(calibration) : null;
+  if (hasInvalidReference || (hasCapturedReferences && !validation?.valid)) {
+    return {
+      percentage: null,
+      rawPercentage: null,
+      calibrationSource: 'captured',
+      status: 'invalid_calibration',
+    };
+  }
+
+  const clearReference = validation?.valid
+    ? calibration.clear_reference_adc
+    : CLARITY_CALIBRATION_ENDPOINTS.clear_reference_adc;
+  const cloudyReference = validation?.valid
+    ? calibration.cloudy_reference_adc
+    : CLARITY_CALIBRATION_ENDPOINTS.cloudy_reference_adc;
   const baseResult = {
     percentage: null,
     rawPercentage: null,
-    calibrationSource: 'fixed',
+    calibrationSource: validation?.valid ? 'captured' : 'fixed',
   };
 
   if (rawAdc === null || rawAdc === undefined || (typeof rawAdc === 'string' && rawAdc.trim() === '')) {

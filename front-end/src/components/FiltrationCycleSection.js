@@ -4,7 +4,7 @@ import Button from './Button';
 import Card from './Card';
 import { useThemedDialog } from './ThemedDialog';
 import { getColors, useTheme } from '../constants/theme';
-import { normalizeCalibratedNtuValue } from '../services/ntuMeasurements';
+import { estimateAdcCycleRecommendation } from '../services/filtrationRecommendation';
 import {
   getFiltrationCycles,
   startFiltrationCycle,
@@ -22,6 +22,13 @@ import { classifyDataError } from '../services/networkErrors';
 
 const MAX_VISIBLE_STEPS = 5;
 
+function getRawAdc(reading) {
+  const rawValue = reading?.raw_adc ?? reading?.turbidity_value ?? reading?.adc;
+  const adc = rawValue === null || rawValue === undefined || rawValue === ''
+    ? NaN : Number(rawValue);
+  return Number.isInteger(adc) && adc >= 0 && adc <= 4095 ? adc : null;
+}
+
 function getVisibleStepNumbers(totalSteps, focusStep) {
   const total = Math.max(totalSteps || 0, focusStep || 0);
   if (total <= 0) return [];
@@ -37,11 +44,11 @@ export default function FiltrationCycleSection() {
   const {
     connectionMode,
     offlineModeEnabled,
-    bleStatus,
-    bleCycleState,
+    wifiApCycleState,
     isOwner,
     activeDeviceId,
     activeLatest,
+    sensorCalibration,
   } = useAquasense();
   const { activeDevice } = useDevice();
   const [cycles, setCycles] = useState([]);
@@ -49,7 +56,6 @@ export default function FiltrationCycleSection() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [busyDeviceId, setBusyDeviceId] = useState('');
-  const [readyDeviceId, setReadyDeviceId] = useState('');
   const [loadError, setLoadError] = useState('');
   const [actionError, setActionError] = useState('');
 
@@ -103,7 +109,7 @@ export default function FiltrationCycleSection() {
   useEffect(() => {
     const timer = setTimeout(() => { void refresh(); }, 0);
     return () => clearTimeout(timer);
-  }, [refresh, bleCycleState]);
+  }, [refresh, wifiApCycleState]);
 
   const visibleCycles = cyclesDeviceId === activeDeviceId
     ? filterDeviceRecords(cycles, activeDeviceId)
@@ -131,39 +137,89 @@ export default function FiltrationCycleSection() {
   const passTarget = Number.isSafeInteger(configuredTarget) && configuredTarget >= 0
     ? configuredTarget
     : null;
-  const remainingPasses = passTarget === null
+  const configuredRemaining = passTarget === null
     ? null
     : calculateRemainingCycles(passTarget, completed.length);
+  const adcRecommendation = estimateAdcCycleRecommendation({
+    deviceId: activeDeviceId,
+    cycles: completed,
+    calibration: sensorCalibration,
+  });
+  const hasSensorEstimate = adcRecommendation.status === 'estimated'
+    || adcRecommendation.status === 'target_reached';
+  const estimatedTarget = hasSensorEstimate ? adcRecommendation.recommendedTotalCycles : null;
+  const displayTarget = estimatedTarget ?? passTarget;
+  const remainingPasses = hasSensorEstimate
+    ? adcRecommendation.estimatedRemainingCycles
+    : configuredRemaining;
   const lastRecordedPass = visibleCycles.reduce((maximum, cycle) => {
     const number = Number(cycle.cycle_number);
     return Number.isSafeInteger(number) && number > maximum ? number : maximum;
   }, 0);
   const nextPassNumber = lastRecordedPass + 1;
-  const targetReached = remainingPasses === 0 && !activeCycle && !hasInvalidActiveCycle;
-  const readyForPass = readyDeviceId === activeDeviceId;
+  const targetReached = (adcRecommendation.status === 'target_reached'
+    || (estimatedTarget === null && configuredRemaining === 0))
+    && !activeCycle && !hasInvalidActiveCycle;
   const focusStep = activeCycle
     ? activeCycle.cycle_number
     : targetReached
-      ? passTarget
+      ? displayTarget
       : nextPassNumber;
-  const stepNumbers = getVisibleStepNumbers(passTarget, focusStep);
+  const stepNumbers = getVisibleStepNumbers(displayTarget, focusStep);
   const completedPassNumbers = new Set(completed.map((cycle) => cycle.cycle_number));
-
-  useEffect(() => {
-    setReadyDeviceId('');
-  }, [activeDeviceId]);
-
-  useEffect(() => {
-    if (activeCycle || targetReached) setReadyDeviceId('');
-  }, [activeCycle, targetReached]);
 
   if (!activeDeviceId) {
     return (
       <Card>
-        <Text style={[styles.title, { color: colors.textStrong }]}>FILTRATION PREDICTOR</Text>
-        <Text style={[styles.note, { color: colors.mutedText }]}>
-          Register an AquaSense device to track filtration cycles.
+        <View style={styles.headerRow}>
+          <Text style={[styles.title, { color: colors.textStrong }]}>Filtration Cycles</Text>
+          <Text style={[styles.headerStatus, { color: colors.mutedText }]}>NO DATA</Text>
+        </View>
+
+        <View style={styles.countRow}>
+          <View style={styles.countCopy}>
+            <Text style={[styles.countValue, { color: colors.textStrong }]}>—</Text>
+            <Text style={[styles.countLabel, { color: colors.mutedText }]}>cycle estimate unavailable</Text>
+          </View>
+        </View>
+
+        <Text style={[styles.explanation, { color: colors.mutedText }]}>
+          Filtration progress and cycle recommendations will appear here when sensor data is available.
         </Text>
+
+        <View style={styles.stepper}>
+          {[1, 2, 3].map((stepNumber, index) => (
+            <View key={stepNumber} style={styles.stepGroup}>
+              <View style={styles.stepLineRow}>
+                <View style={[
+                  styles.stepLine,
+                  { backgroundColor: colors.divider },
+                  index === 0 && styles.hiddenStepLine,
+                ]} />
+                <View style={[
+                  styles.stepDot,
+                  { backgroundColor: colors.softSurface, borderColor: colors.buttonBorder },
+                ]}>
+                  <Text style={[styles.stepNumber, { color: colors.mutedText }]}>—</Text>
+                </View>
+                <View style={[
+                  styles.stepLine,
+                  { backgroundColor: colors.divider },
+                  index === 2 && styles.hiddenStepLine,
+                ]} />
+              </View>
+              <Text style={[styles.stepLabel, { color: colors.mutedText }]}>Cycle {stepNumber}</Text>
+            </View>
+          ))}
+        </View>
+
+        <View style={[styles.subStatus, { borderBottomColor: colors.divider }]}>
+          <Text style={[styles.subStatusText, { color: colors.mutedText }]}>No saved cycles</Text>
+          <Text style={[styles.subStatusText, styles.subStatusRight, { color: colors.mutedText }]}>Waiting for data</Text>
+        </View>
+
+        <View style={[styles.divider, { backgroundColor: colors.divider }]} />
+        <Button title="Start Cycle" disabled height={46} />
       </Card>
     );
   }
@@ -172,7 +228,7 @@ export default function FiltrationCycleSection() {
     const deviceId = activeDeviceId;
     if (!deviceId || activeDeviceIdRef.current !== deviceId) return;
     if (!isOwnerRef.current) {
-      setActionError('Verified Owner access is required.');
+      setActionError('Connect to the ESP32 first.');
       return;
     }
     if (actionInFlightRef.current === deviceId) return;
@@ -193,7 +249,7 @@ export default function FiltrationCycleSection() {
   };
 
   const startCycle = async () => {
-    if (!activeDeviceId) throw new Error('Select an authorized device first.');
+    if (!activeDeviceId) throw new Error('Connect to the ESP32 first.');
     if (activeRecords.length) {
       throw new Error('An active cycle is already recorded. Refresh cycle data before starting another.');
     }
@@ -201,10 +257,9 @@ export default function FiltrationCycleSection() {
       deviceId: activeDeviceId,
       isOwner,
       offlineMode: offlineModeEnabled || connectionMode !== 'wifi_online',
-      keepConnected: bleStatus === 'connected',
-      latestTurbidity: normalizeCalibratedNtuValue(activeLatest),
+      keepConnected: false,
+      latestTurbidity: getRawAdc(activeLatest),
     });
-    setReadyDeviceId('');
   };
 
   const confirmCompletion = () => {
@@ -215,14 +270,14 @@ export default function FiltrationCycleSection() {
       [
         { text: 'Cancel', style: 'cancel' },
         {
-          text: 'Complete Cycle',
+          text: 'Done Cycle',
           onPress: () => {
             void runAction(() => completeFiltrationCycle(activeCycle.id, {
               deviceId: activeDeviceId,
               isOwner,
               offlineMode: offlineModeEnabled || connectionMode !== 'wifi_online',
-              keepConnected: bleStatus === 'connected',
-              latestTurbidity: normalizeCalibratedNtuValue(activeLatest),
+              keepConnected: false,
+              latestTurbidity: getRawAdc(activeLatest),
             }));
           },
         },
@@ -238,7 +293,7 @@ export default function FiltrationCycleSection() {
   return (
     <Card>
       <View style={styles.headerRow}>
-        <Text style={[styles.title, { color: colors.textStrong }]}>FILTRATION PREDICTOR</Text>
+        <Text style={[styles.title, { color: colors.textStrong }]}>Filtration Cycles</Text>
         {activeCycle ? (
           <Text style={[styles.headerStatus, { color: colors.mutedText }]}>IN PROGRESS</Text>
         ) : null}
@@ -250,43 +305,46 @@ export default function FiltrationCycleSection() {
             accessibilityLabel={targetReached
               ? 'Target reached'
               : remainingPasses === null
-                ? 'Pass estimate unavailable'
-                : `${remainingPasses} passes remaining to configured target`}
+                ? 'Cycle estimate unavailable'
+                : `${remainingPasses} cycles remaining`}
             style={[
               styles.countValue,
               targetReached && styles.targetReached,
               { color: colors.textStrong },
             ]}
           >
-            {targetReached ? 'Target Reached' : remainingPasses === null ? '—' : remainingPasses}
+            {targetReached ? 'Clear Reference Reached' : remainingPasses === null ? '—' : remainingPasses}
           </Text>
           <Text style={[styles.countLabel, { color: colors.mutedText }]}>
             {targetReached
-              ? 'Configured pass target met'
+              ? 'Captured clear reference reached'
               : remainingPasses === null
                 ? 'Estimate unavailable'
-                : 'passes remaining'}
+                : hasSensorEstimate
+                  ? 'estimated cycles remaining'
+                  : 'configured cycles remaining'}
           </Text>
         </View>
-        {passTarget !== null ? (
+        {displayTarget !== null ? (
           <Text style={[styles.targetLabel, { color: colors.mutedText }]}>
-            {`of ${passTarget} configured`}
+            {`of ${displayTarget} ${hasSensorEstimate ? 'estimated' : 'configured'}`}
           </Text>
         ) : null}
       </View>
 
       <Text style={[styles.explanation, { color: colors.mutedText }]}>
-        {passTarget === null
-          ? 'No pass target is configured. The cycle count is not estimated from NTU.'
-          : 'Count uses the configured manual-pass target and completed cycle records.'}
+        {hasSensorEstimate
+          ? 'Estimated from completed-cycle ADC readings and your saved clear reference. This is not a water-safety result.'
+          : passTarget !== null
+            ? 'This is a configured cycle count, not a sensor-based prediction.'
+            : adcRecommendation.reason}
       </Text>
 
       <View style={styles.stepper}>
         {stepNumbers.map((stepNumber, index) => {
           const isCompleted = completedPassNumbers.has(stepNumber);
           const isActive = activeCycle?.cycle_number === stepNumber;
-          const isReady = readyForPass && nextPassNumber === stepNumber;
-          const isFocused = isCompleted || isActive || isReady;
+          const isFocused = isCompleted || isActive;
           const leftStepCompleted = index > 0
             && completedPassNumbers.has(stepNumbers[index - 1]);
           const rightStepCompleted = completedPassNumbers.has(stepNumber);
@@ -331,22 +389,20 @@ export default function FiltrationCycleSection() {
 
       <View style={[styles.subStatus, { borderBottomColor: colors.divider }]}>
         <Text style={[styles.subStatusText, { color: colors.mutedText }]}>
-          {visibleLoading ? 'Loading completed passes…' : `${completedValue} completed`}
+          {visibleLoading ? 'Loading cycles…' : `${completedValue} completed`}
         </Text>
         <Text style={[styles.subStatusText, styles.subStatusRight, { color: colors.textStrong }]}>
           {activeCycle
-            ? `Pass ${activeCycle.cycle_number}${passTarget === null ? '' : ` of ${passTarget}`} · in progress`
-            : readyForPass
-              ? `Pass ${nextPassNumber} ready to start`
+            ? `Cycle ${activeCycle.cycle_number}${displayTarget === null ? '' : ` of ${displayTarget}`} · in progress`
             : targetReached
-              ? 'Target reached'
-              : `Next · Pass ${nextPassNumber}`}
+              ? 'Clear reference reached'
+              : `Next · Cycle ${nextPassNumber}`}
         </Text>
       </View>
 
       {activeCycle ? (
         <Text style={[styles.instruction, { color: colors.textStrong }]}>
-          Filter the water manually. Do not remove it immediately.
+          Complete the filtration manually, then tap Done Cycle.
         </Text>
       ) : null}
 
@@ -381,20 +437,16 @@ export default function FiltrationCycleSection() {
       <View style={[styles.divider, { backgroundColor: colors.divider }]} />
       <Button
         title={targetReached
-          ? 'Target Reached'
+          ? 'Clear Reference Reached'
           : visibleBusy
-            ? activeCycle ? 'Completing Pass…' : 'Starting Pass…'
+            ? activeCycle ? 'Saving Cycle…' : 'Starting Cycle…'
             : activeCycle
-              ? `Complete Pass ${activeCycle.cycle_number}`
-              : nextPassNumber === 1 && !readyForPass
-                ? 'Start Cycle'
-                : `Start Pass ${nextPassNumber}`}
+              ? 'Done Cycle'
+              : 'Start Cycle'}
         loading={visibleBusy}
         onPress={activeCycle
           ? confirmCompletion
-          : readyForPass
-            ? () => { void runAction(startCycle); }
-            : () => { setReadyDeviceId(activeDeviceId); }}
+          : () => { void runAction(startCycle); }}
         disabled={
           !isOwner
           || !activeDeviceId

@@ -2,6 +2,9 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import Svg, {
   Circle,
+  Defs,
+  LinearGradient,
+  Stop,
   Line,
   Path,
   Text as SvgText,
@@ -10,7 +13,8 @@ import { getColors, useTheme } from '../constants/theme';
 import { createChartTimeAxis } from '../services/chartTimeLabels';
 import { calculateSignalScale } from '../services/sensorGraphScale';
 
-const HEIGHT = 220;
+const HEIGHT = 190;
+const EDGE_INSET = 6;
 const PAD = { left: 44, right: 12, top: 20, bottom: 34 };
 const SIGNAL_MIN = 0;
 const SIGNAL_MAX = 4095;
@@ -39,10 +43,11 @@ function pointKey(point) {
 
 export default function TurbidityChart({
   data = [],
-  unit = 'Signal',
+  unit = 'ADC',
   minValue = SIGNAL_MIN,
   maxValue = SIGNAL_MAX,
   maxGapMs = 0,
+  lineColor = '#16A34A',
 }) {
   const { dark } = useTheme();
   const colors = getColors(dark);
@@ -108,14 +113,12 @@ export default function TurbidityChart({
   const contentWidth = plotWidth + PAD.right;
   const plotHeight = HEIGHT - PAD.top - PAD.bottom;
   const timeRange = points.length > 1 ? points[points.length - 1].time - points[0].time : 0;
-  const getX = (point, index) => (
-    plotWidth * (
-      timeRange > 0
-        ? (point.time - points[0].time) / timeRange
-        : index / Math.max(points.length - 1, 1)
-    )
-  );
-  const getY = (value) => PAD.top + ((scaleMax - value) / yRange) * plotHeight;
+  const getX = (point, index) => EDGE_INSET + (Math.max(0, plotWidth - EDGE_INSET * 2) * (
+    timeRange > 0
+      ? (point.time - points[0].time) / timeRange
+      : index / Math.max(points.length - 1, 1)
+  ));
+  const getY = (value) => PAD.top + EDGE_INSET + ((scaleMax - value) / yRange) * (plotHeight - EDGE_INSET * 2);
   const linePath = createLinePath(points, getX, getY, maxGapMs);
   const hasGap = maxGapMs > 0 && points.some((point, index) => (
     index > 0 && point.time - points[index - 1].time > maxGapMs
@@ -168,7 +171,7 @@ export default function TurbidityChart({
         height: HEIGHT,
         overflow: 'hidden',
         borderRadius: 14,
-        backgroundColor: colors.softSurface,
+        backgroundColor: dark ? colors.card : '#FFFFFF',
         borderColor: colors.border,
         borderWidth: 1,
       }}
@@ -234,6 +237,12 @@ export default function TurbidityChart({
             style={{ width: viewportWidth, flexGrow: 0 }}
           >
             <Svg width={contentWidth} height={HEIGHT}>
+              <Defs>
+                <LinearGradient id="turbidityAreaFill" x1="0" y1="0" x2="0" y2="1">
+                  <Stop offset="0%" stopColor={lineColor} stopOpacity={dark ? 0.16 : 0.18} />
+                  <Stop offset="100%" stopColor={lineColor} stopOpacity="0.015" />
+                </LinearGradient>
+              </Defs>
               {yTicks.map((value) => {
                 const y = getY(value);
                 return (
@@ -253,16 +262,15 @@ export default function TurbidityChart({
               {areaPath ? (
                 <Path
                   d={areaPath}
-                  fill={colors.primary}
-                  fillOpacity={dark ? 0.035 : 0.06}
+                  fill="url(#turbidityAreaFill)"
                 />
               ) : null}
               {linePath ? (
                 <Path
                   d={linePath}
                   fill="none"
-                  stroke={colors.primary}
-                  strokeWidth={2.8}
+                  stroke={lineColor}
+                  strokeWidth={2.5}
                   strokeLinejoin="round"
                   strokeLinecap="round"
                 />
@@ -271,20 +279,8 @@ export default function TurbidityChart({
               {points.map((point, index) => {
                 const x = getX(point, index);
                 const y = getY(point.value);
-                const isLatest = index === points.length - 1;
-
                 return (
                   <React.Fragment key={`${pointKey(point)}-${index}`}>
-                    {isLatest && (
-                      <Circle
-                        cx={x}
-                        cy={y}
-                        r={4.5}
-                        fill={colors.primary}
-                        stroke={colors.card}
-                        strokeWidth={2}
-                      />
-                    )}
                     <Circle
                       cx={x}
                       cy={y}

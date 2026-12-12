@@ -1,0 +1,74 @@
+name: AquaSense ESP32 firmware build
+
+on:
+  push:
+    branches:
+      - fix/aquasense-registration-wifi-sensor
+      - main
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aquasense-firmware-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  firmware:
+    name: Compile ESP32-S3 firmware (Arduino-ESP32 4.0.0)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Compile and run native firmware policy/math tests
+        working-directory: Aquasense_ESP32
+        run: |
+          set -euo pipefail
+          for test_source in tests/*_test.cpp; do
+            test_name="$(basename "$test_source" .cpp)"
+            g++ -std=c++17 -Wall -Wextra -Werror -UNDEBUG "$test_source" -o "/tmp/$test_name"
+            "/tmp/$test_name"
+          done
+
+      - name: Install Arduino CLI
+        uses: arduino/setup-arduino-cli@v2
+
+      - name: Install pinned ESP32 core and libraries
+        run: |
+          set -euo pipefail
+          arduino-cli config add board_manager.additional_urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          arduino-cli core update-index
+          arduino-cli core install esp32:esp32@4.0.0
+          arduino-cli lib install "Adafruit GFX Library"
+          arduino-cli lib install "Adafruit SSD1306"
+          arduino-cli lib install "PubSubClient"
+
+      - name: Create compile-only local credentials
+        working-directory: Aquasense_ESP32
+        run: |
+          cat > secrets.h <<'EOF'
+          #pragma once
+          #define SUPABASE_FUNCTION_URL "https://example.invalid/functions/v1/receive-sensor-data"
+          #define SUPABASE_PUBLISHABLE_KEY "compile-only-placeholder"
+          #define AQUASENSE_DEVICE_ID "00000000-0000-4000-8000-000000000000"
+          #define AQUASENSE_DEVICE_SECRET "compile-only-device-secret-000000000000"
+          #define AQUASENSE_ADMIN_CERT_PUBLIC_KEY_HEX "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+          EOF
+          cat > mqtt_secrets.h <<'EOF'
+          #pragma once
+          #define AQUASENSE_MQTT_USERNAME "compile-only"
+          #define AQUASENSE_MQTT_PASSWORD "compile-only-password"
+          #define AQUASENSE_MQTT_CA_CERT R"EOF(
+          -----BEGIN CERTIFICATE-----
+          COMPILE_ONLY_NOT_A_REAL_CERTIFICATE
+          -----END CERTIFICATE-----
+          )EOF"
+          EOF
+
+      - name: Compile ESP32-S3 firmware
+        run: |
+          arduino-cli compile --warnings all \
+            --fqbn "esp32:esp32:esp32s3:FlashSize=16M,PartitionScheme=app3M_fat9M_16MB,PSRAM=opi" \
+            Aquasense_ESP32

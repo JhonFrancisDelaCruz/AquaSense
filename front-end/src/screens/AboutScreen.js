@@ -14,12 +14,11 @@ const objectives = [
 ];
 
 const workflow = [
-  ['Filtration', 'Water passes through the bamboo charcoal filtration system.'],
-  ['Sensing', 'The turbidity sensor detects changes in water clarity.'],
-  ['Processing', 'The ESP32 processes the sensor readings.'],
-  ['Transmission', 'MQTT transmits the readings.'],
-  ['Storage', 'Supabase stores monitoring data.'],
-  ['Application', 'AquaSense displays readings and historical information.'],
+  ['Filtration', 'Water passes through the bamboo charcoal filter.'],
+  ['Sensing', 'The sensor reads water turbidity.'],
+  ['Processing', 'The ESP32 calculates the sensor values.'],
+  ['Connection', 'Your phone connects directly to the ESP32 over Wi-Fi.'],
+  ['Monitoring', 'AquaSense shows live readings and saves history on your phone.'],
 ];
 
 const features = [
@@ -29,7 +28,7 @@ const features = [
   ['cpu', 'Device status monitoring'],
   ['bell', 'Alerts'],
   ['refresh', 'Manual filtration cycle tracking'],
-  ['wifiOff', 'Offline functionality where supported'],
+  ['wifi', 'Direct Wi-Fi connection without a router'],
 ];
 
 const hardware = [
@@ -42,9 +41,7 @@ const hardware = [
 const software = [
   'React Native',
   'Expo',
-  'Supabase',
-  'MQTT',
-  'Bluetooth Low Energy',
+  'ESP32 local Wi-Fi',
   'Arduino C++',
 ];
 
@@ -328,22 +325,22 @@ function Limitation({ text, palette, last = false }) {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  content: { paddingHorizontal: 18, paddingTop: 12, paddingBottom: 36, gap: 22 },
+  content: { paddingHorizontal: 18, paddingTop: 14, paddingBottom: 44, gap: 25 },
   back: { flexDirection: 'row', alignItems: 'center', gap: 7, minHeight: 34, alignSelf: 'flex-start' },
   backText: { fontSize: 13, fontWeight: '600' },
-  hero: { borderRadius: 20, padding: 22, alignItems: 'center' },
-  logo: { width: 52, height: 52, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
-  appName: { fontSize: 22, lineHeight: 28, fontWeight: '700', marginTop: 10 },
-  projectLabel: { fontSize: 10, lineHeight: 15, fontWeight: '700', letterSpacing: 1.15, marginTop: 13 },
-  researchTitle: { fontSize: 22, lineHeight: 29, fontWeight: '700', textAlign: 'center', marginTop: 9 },
+  hero: { borderRadius: 26, paddingHorizontal: 23, paddingVertical: 28, alignItems: 'center', borderWidth: 1, borderColor: 'rgba(14,165,233,0.14)' },
+  logo: { width: 64, height: 64, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
+  appName: { fontSize: 27, lineHeight: 33, fontWeight: '800', letterSpacing: -0.5, marginTop: 12 },
+  projectLabel: { fontSize: 10, lineHeight: 15, fontWeight: '800', letterSpacing: 1.35, marginTop: 16 },
+  researchTitle: { fontSize: 21, lineHeight: 28, fontWeight: '700', textAlign: 'center', marginTop: 11 },
   heroDivider: { height: 1, width: 46, opacity: 0.55, marginVertical: 15 },
   institution: { fontSize: 14, lineHeight: 20, fontWeight: '700', textAlign: 'center' },
   department: { fontSize: 12, lineHeight: 18, textAlign: 'center', marginTop: 4, opacity: 0.94 },
-  section: { gap: 9 },
-  sectionTitle: { fontSize: 17, lineHeight: 23, fontWeight: '700' },
-  sectionIntro: { fontSize: 12, lineHeight: 17 },
-  card: { borderWidth: 1, borderRadius: 16, paddingHorizontal: 15, paddingVertical: 7 },
-  body: { fontSize: 13, lineHeight: 20 },
+  section: { gap: 11 },
+  sectionTitle: { fontSize: 18, lineHeight: 25, fontWeight: '800', letterSpacing: -0.25 },
+  sectionIntro: { fontSize: 12, lineHeight: 18 },
+  card: { borderWidth: 1, borderRadius: 19, paddingHorizontal: 17, paddingVertical: 9 },
+  body: { fontSize: 13, lineHeight: 22 },
   notice: { flexDirection: 'row', alignItems: 'flex-start', gap: 9, padding: 12, borderRadius: 12, marginTop: 3 },
   noticeText: { flex: 1, fontSize: 12, lineHeight: 17, fontWeight: '500' },
   listRow: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 11, borderBottomWidth: 1 },
@@ -354,7 +351,7 @@ const styles = StyleSheet.create({
   marker: { width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
   markerText: { fontSize: 12, fontWeight: '700' },
   connector: { width: 2, flex: 1, minHeight: 12, marginVertical: 3 },
-  workflowCard: { flex: 1, borderWidth: 1, borderRadius: 13, paddingHorizontal: 13, paddingVertical: 10, marginBottom: 9 },
+  workflowCard: { flex: 1, borderWidth: 1, borderRadius: 16, paddingHorizontal: 15, paddingVertical: 13, marginBottom: 10 },
   workflowTitle: { fontSize: 12, fontWeight: '700', lineHeight: 17 },
   workflowDescription: { fontSize: 11, lineHeight: 16, marginTop: 2 },
   featureRow: { minHeight: 49, flexDirection: 'row', alignItems: 'center', gap: 11, borderBottomWidth: 1 },
@@ -366,8 +363,8 @@ const styles = StyleSheet.create({
   tagText: { fontSize: 11, lineHeight: 15, fontWeight: '600' },
   groupDivider: { height: 1, marginVertical: 3 },
   people: { gap: 9 },
-  personCard: { flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 1, borderRadius: 15, padding: 13 },
-  avatar: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
+  personCard: { flexDirection: 'row', alignItems: 'center', gap: 13, borderWidth: 1, borderRadius: 18, padding: 15 },
+  avatar: { width: 46, height: 46, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   avatarText: { fontSize: 13, fontWeight: '700' },
   personCopy: { flex: 1 },
   personName: { fontSize: 13, lineHeight: 19, fontWeight: '700' },

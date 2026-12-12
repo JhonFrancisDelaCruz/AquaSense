@@ -5,7 +5,6 @@ import Icon from './Icon';
 import { getColors, useTheme } from '../constants/theme';
 
 const ITEMS = [
-  { key: 'home', label: 'Home', icon: 'home' },
   { key: 'monitor', label: 'Monitor', icon: 'activity' },
   { key: 'history', label: 'History', icon: 'history' },
   { key: 'alerts', label: 'Alerts', icon: 'bell' },
@@ -13,9 +12,9 @@ const ITEMS = [
 ];
 
 /**
- * @param {{ active?: 'home' | 'monitor' | 'history' | 'alerts' | 'settings', onChange?: (key: 'home' | 'monitor' | 'history' | 'alerts' | 'settings') => void }} props
+ * @param {{ active?: 'monitor' | 'history' | 'alerts' | 'settings', onChange?: (key: 'monitor' | 'history' | 'alerts' | 'settings') => void }} props
  */
-export default function BottomNav({ active = 'home', onChange = () => {} }) {
+export default function BottomNav({ active = 'monitor', onChange = () => {} }) {
   const { dark } = useTheme();
   const colors = getColors(dark);
   const insets = useSafeAreaInsets();

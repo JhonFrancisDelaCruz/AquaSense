@@ -70,26 +70,24 @@ Deno.test("capturing reference samples keeps raw ADC and initializes boundaries 
   assert(validateSensorCalibration(complete).valid, "distinct reference readings should produce valid defaults");
 });
 
-Deno.test("relative clarity always matches firmware's fixed linear calibration to two decimals", () => {
-  const higherClearer = {
+Deno.test("captured ADC references control relative clarity when valid", () => {
+  const captured = {
     clear_reference_adc: 3000,
     cloudy_reference_adc: 1000,
     clear_threshold_adc: 3000,
     cloudy_threshold_adc: 1000,
   };
-  assert(calculateRelativeClarity(1242, higherClearer) === 100, "clear endpoint must reach 100 percent");
-  assert(calculateRelativeClarity(1000, higherClearer) === 45.25, "ADC 1000 must retain the formula's two-decimal result");
-  assert(calculateRelativeClarity(900, higherClearer) === 22.62, "ADC 900 must retain the formula's two-decimal result");
-  assert(calculateRelativeClarity(800, higherClearer) === 0, "cloudy endpoint must reach 0 percent");
-  assert(calculateRelativeClarity(1300, higherClearer) === 100, "values above clear should clamp to 100 percent");
-
-  const lowerClearer = {
+  assert(calculateRelativeClarity(3000, captured) === 100, "captured clear sample must reach 100 percent");
+  assert(calculateRelativeClarity(2000, captured) === 50, "midpoint between captured samples must be 50 percent");
+  assert(calculateRelativeClarity(1000, captured) === 0, "captured cloudy sample must reach 0 percent");
+  assert(calculateClarityResult(2000, captured).calibrationSource === "captured", "custom references must be identified as captured");
+  const reversed = {
     clear_reference_adc: 700,
     cloudy_reference_adc: 1200,
     clear_threshold_adc: 700,
     cloudy_threshold_adc: 1200,
   };
-  assert(calculateRelativeClarity(1000, lowerClearer) === 45.25, "saved reversed endpoints must not reverse the fixed sensor direction");
+  assert(calculateClarityResult(1000, reversed).status === "invalid_calibration", "unsupported reversed references must not produce a misleading percentage");
 });
 
 Deno.test("fixed calibration uses the linear 1242-to-800 ADC formula and clamps its endpoints", () => {
@@ -152,16 +150,9 @@ Deno.test("fixed calibration uses the linear 1242-to-800 ADC formula and clamps 
   assert(custom.calibration.cloudy_reference_adc === 700, "distinct saved cloudy calibration must be preserved");
 });
 
-Deno.test("saved calibration values do not override the firmware-matched clarity percentage", () => {
-  const calibration = {
-    clear_reference_adc: 980,
-    cloudy_reference_adc: 970,
-    clear_threshold_adc: 978,
-    cloudy_threshold_adc: 975,
-  };
-  assert(calculateRelativeClarity(1000, calibration) === 45.25, "saved reference samples must not override the fixed endpoint calculation");
-  assert(calculateRelativeClarity(800, calibration) === 0, "the fixed cloudy endpoint must anchor 0 percent");
-  assert(calculateRelativeClarity(1242, calibration) === 100, "the fixed clear endpoint must anchor 100 percent");
+Deno.test("the built-in clarity scale remains active until two captured references are valid", () => {
+  assert(calculateRelativeClarity(1000, {}) === 45.25, "the default scale should preserve the current installation baseline");
+  assert(calculateClarityResult(1000, { clear_reference_adc: 980 }).calibrationSource === "fixed", "one captured reference is not enough to replace the default scale");
 });
 
 Deno.test("clarity display stays within 1-100 percent while retaining the calibrated result", () => {

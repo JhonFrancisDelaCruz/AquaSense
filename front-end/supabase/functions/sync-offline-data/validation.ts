@@ -1,4 +1,3 @@
-import { NTU_REFERENCE_CALIBRATION_APPROVED } from "../_shared/ntuMeasurement.ts";
 
 export type JsonRecord = Record<string, unknown>;
 
@@ -6,10 +5,10 @@ export type ValidReading = JsonRecord & {
   device_id: string;
   device_reading_id: string;
   turbidity_value: number;
-  sensor_voltage?: number | null;
-  ntu_value?: number | null;
-  ntu_calibrated?: boolean;
-  clarity_percentage?: number | null;
+  sensor_voltage: number | null;
+  ntu_value: number | null;
+  ntu_calibrated: boolean;
+  clarity_percentage: number | null;
   water_status: string;
   created_at: string;
 };
@@ -73,61 +72,51 @@ export function isValidReading(value: unknown): value is ValidReading {
     return false;
   }
 
-  const turbidityValue = value.turbidity_value;
-  const sensorVoltage = value.sensor_voltage;
-  const ntuValue = value.ntu_value;
-  const ntuCalibrated = value.ntu_calibrated;
-  const clarityPercentage = value.clarity_percentage;
-  const validAdc = typeof turbidityValue === "number"
-    && Number.isInteger(turbidityValue)
-    && turbidityValue >= 0
-    && turbidityValue <= 4095;
-  const validVoltage = sensorVoltage === undefined || sensorVoltage === null
-    || (typeof sensorVoltage === "number"
-      && Number.isFinite(sensorVoltage)
-      && sensorVoltage >= 0
-      && sensorVoltage <= 5);
-  const validNtu = ntuValue === undefined || ntuValue === null
-    || (typeof ntuValue === "number"
-      && Number.isFinite(ntuValue)
-      && ntuValue >= 0
-      && ntuValue <= 3000);
-  const validCalibrationFlag = ntuCalibrated === undefined
-    || typeof ntuCalibrated === "boolean";
-  const validClarity = clarityPercentage === undefined || clarityPercentage === null
-    || (typeof clarityPercentage === "number"
-      && Number.isFinite(clarityPercentage)
-      && clarityPercentage >= 0
-      && clarityPercentage <= 100);
-  return validAdc
-    && validVoltage
-    && validNtu
-    && validCalibrationFlag
-    && validClarity
-    && !(ntuCalibrated === true
-      && (typeof ntuValue !== "number" || typeof sensorVoltage !== "number"));
+  const adc = value.turbidity_value;
+  if (typeof adc !== "number" || !Number.isInteger(adc) || adc < 0 || adc > 4095) return false;
+  if (typeof value.ntu_calibrated !== "boolean") return false;
+
+  const voltage = value.sensor_voltage;
+  const clarity = value.clarity_percentage;
+  const ntu = value.ntu_value;
+  const validVoltage = voltage === null || (
+    typeof voltage === "number" && Number.isFinite(voltage) && voltage >= 0 && voltage <= 5
+  );
+  const validClarity = clarity === null || (
+    typeof clarity === "number" && Number.isFinite(clarity) && clarity >= 0 && clarity <= 100
+  );
+  if (!validVoltage || !validClarity) return false;
+
+  if (value.ntu_calibrated) {
+    return typeof ntu === "number"
+      && Number.isFinite(ntu)
+      && ntu >= 0
+      && ntu <= 3000
+      && typeof voltage === "number";
+  }
+  return ntu === null || ntu === undefined;
 }
 
 export function prepareReadingForSync(reading: ValidReading): ValidReading {
-  const ntuCalibrated = NTU_REFERENCE_CALIBRATION_APPROVED
-    && reading.ntu_calibrated === true
-    && typeof reading.ntu_value === "number"
-    && typeof reading.sensor_voltage === "number";
   return {
-    ...reading,
+    device_id: reading.device_id,
+    device_reading_id: reading.device_reading_id,
     turbidity_value: reading.turbidity_value,
-    ntu_value: ntuCalibrated ? reading.ntu_value : null,
-    ntu_calibrated: ntuCalibrated,
+    sensor_voltage: reading.sensor_voltage ?? null,
+    ntu_value: reading.ntu_calibrated ? reading.ntu_value : null,
+    ntu_calibrated: reading.ntu_calibrated,
     clarity_percentage: reading.clarity_percentage ?? null,
+    water_status: reading.water_status,
+    created_at: reading.created_at,
   };
 }
 
-function isNullableAdc(value: unknown) {
+function isNullableNtu(value: unknown) {
   return value === null || (
     typeof value === "number"
-    && Number.isInteger(value)
+    && Number.isFinite(value)
     && value >= 0
-    && value <= 4095
+    && value <= 3000
   );
 }
 
@@ -138,8 +127,8 @@ export function isValidCycle(value: unknown): value is ValidCycle {
       || !(value.completion_operation_id === null || isUuid(value.completion_operation_id))
       || !(value.cancellation_operation_id === null || isUuid(value.cancellation_operation_id))
       || !isIsoTimestamp(value.started_at)
-      || !isNullableAdc(value.initial_turbidity)
-      || !isNullableAdc(value.final_turbidity)
+      || !isNullableNtu(value.initial_turbidity)
+      || !isNullableNtu(value.final_turbidity)
       || (value.completion_operation_id !== null
         && value.completion_operation_id === value.start_operation_id)
       || (value.cancellation_operation_id !== null

@@ -1,10 +1,4 @@
 import { filterDeviceRecords, requireDeviceId } from './deviceScope.js';
-import {
-  NTU_REFERENCE_CALIBRATION_APPROVED,
-  normalizeClarityPercentage,
-  normalizeNtuValue,
-  normalizeSensorVoltage,
-} from './ntuMeasurements.js';
 
 const MAX_CACHED_READINGS = 2000;
 const MAX_CACHED_CYCLES = 200;
@@ -26,28 +20,27 @@ export function mergeCachedReadings(existingRows, incomingRows, deviceId) {
   );
 
   for (const reading of filterDeviceRecords(incomingRows, scopedDeviceId)) {
-    const adc = reading.turbidity_value === null || reading.turbidity_value === undefined
-      ? null
-      : Number(reading.turbidity_value);
-    const sensorVoltage = reading.sensor_voltage === null || reading.sensor_voltage === undefined
-      ? null
-      : normalizeSensorVoltage(reading.sensor_voltage);
-    const reportedNtu = reading.ntu_value === null || reading.ntu_value === undefined
-      ? null
-      : normalizeNtuValue(reading.ntu_value);
-    const ntuCalibrated = NTU_REFERENCE_CALIBRATION_APPROVED
-      && reading.ntu_calibrated === true
-      && reportedNtu !== null
-      && sensorVoltage !== null;
-    const clarityPercentage = reading.clarity_percentage === null || reading.clarity_percentage === undefined
-      ? null
-      : normalizeClarityPercentage(reading.clarity_percentage);
     if (reading.data_source !== 'physical_sensor'
-        || (adc !== null && (!Number.isInteger(adc) || adc < 0 || adc > 4095))
-        || (reading.sensor_voltage !== null && reading.sensor_voltage !== undefined && sensorVoltage === null)
-        || (reading.ntu_value !== null && reading.ntu_value !== undefined && reportedNtu === null)
-        || (reading.clarity_percentage !== null && reading.clarity_percentage !== undefined && clarityPercentage === null)
         || !Number.isFinite(Date.parse(reading.created_at))) {
+      continue;
+    }
+
+    const rawValue = reading.raw_adc ?? reading.turbidity_value;
+    const rawAdc = rawValue === null || rawValue === undefined || rawValue === ''
+      ? null
+      : Number(rawValue);
+    if (rawAdc !== null && (!Number.isInteger(rawAdc) || rawAdc < 0 || rawAdc > 4095)) {
+      continue;
+    }
+
+    const sensorVoltageValue = reading.sensor_voltage;
+    const sensorVoltage = sensorVoltageValue === null || sensorVoltageValue === undefined
+      || sensorVoltageValue === '' ? null : Number(sensorVoltageValue);
+    const clarityValue = reading.clarity_percentage;
+    const clarity = clarityValue === null || clarityValue === undefined || clarityValue === ''
+      ? null : Number(clarityValue);
+    if (rawAdc === null && !Number.isFinite(sensorVoltage)
+        && (!Number.isFinite(clarity) || clarity < 0 || clarity > 100)) {
       continue;
     }
 
@@ -57,14 +50,19 @@ export function mergeCachedReadings(existingRows, incomingRows, deviceId) {
     if (existing && !existing.synced) continue;
 
     rows.set(identity, {
-      ...reading,
       id: String(reading.id || identity),
+      device_reading_id: identity,
       device_id: scopedDeviceId,
-      turbidity_value: adc,
-      sensor_voltage: sensorVoltage,
-      ntu_value: ntuCalibrated ? reportedNtu : null,
-      ntu_calibrated: ntuCalibrated,
-      clarity_percentage: clarityPercentage,
+      turbidity_value: rawAdc,
+      raw_adc: rawAdc,
+      sensor_voltage: Number.isFinite(sensorVoltage) ? sensorVoltage : null,
+      ntu_value: null,
+      ntu_calibrated: false,
+      clarity_percentage: Number.isFinite(clarity) && clarity >= 0 && clarity <= 100
+        ? clarity : null,
+      water_status: reading.water_status || 'Uncalibrated',
+      created_at: reading.created_at,
+      data_source: 'physical_sensor',
       source_mode: 'cloud_cache',
       synced: true,
       synced_at: reading.created_at,
@@ -93,12 +91,13 @@ export function mergeCachedCycles(existingRows, incomingRows, deviceId) {
     const identity = cycleIdentity(cycle);
     const existing = rows.get(identity);
     if (existing && !existing.synced) continue;
-
     rows.set(identity, {
       ...cycle,
+      id: String(cycle.id || identity),
       device_id: scopedDeviceId,
       source_mode: 'cloud_cache',
       synced: true,
+      synced_at: cycle.completed_at || cycle.started_at,
     });
   }
 

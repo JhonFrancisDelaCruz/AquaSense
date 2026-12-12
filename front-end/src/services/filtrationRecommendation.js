@@ -148,7 +148,7 @@ export function estimateAdcCycleRecommendation({
 
   const validation = validateSensorCalibration(calibration);
   if (!validation.valid) {
-    return unavailable('Capture and save clear and cloudy ADC references before estimating cycles.');
+    return unavailable(validation.error || 'Capture and save clear and cloudy ADC references before estimating cycles.');
   }
 
   const completedRecords = cycles.filter((cycle) => cycle?.status === 'completed');

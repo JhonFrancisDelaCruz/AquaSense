@@ -199,8 +199,8 @@ Deno.test("ADC estimate follows captured sensor direction and refuses cross-devi
   });
   assert(higherTrend.status === "estimated", "higher-is-clearer response should be honored");
   assert(higherTrend.estimatedRemainingCycles === 2, "estimate should use the measured distance to the captured clear threshold");
-  assert(lowerTrend.status === "estimated", "lower-is-clearer response should be honored");
-  assert(lowerTrend.estimatedRemainingCycles === 1, "estimate should follow the observed inverse ADC direction");
+  assert(lowerTrend.status === "unavailable", "this SEN0189 installation requires higher ADC values for clearer water");
+  assert(lowerTrend.reason?.includes("Clear reference ADC must be higher"), "unsupported reversed calibration should be explained");
   assert(mixedDevices.status === "unavailable", "readings from another device must not be combined");
 });
 

@@ -1,5 +1,11 @@
 #pragma once
 
+// ESP32-S3 offline Wi-Fi Access Point. Change the password before deployment.
+#define AQUASENSE_AP_SSID "AquaSense-ESP32"
+#ifndef AQUASENSE_AP_PASSWORD
+  #define AQUASENSE_AP_PASSWORD "AquaSense#Offline26"
+#endif
+
 // ESP32-S3 wiring
 #define TURBIDITY_ADC_PIN 4
 #define OLED_SDA_PIN 8
@@ -17,10 +23,19 @@
 // 10 kOhm and 5.1 kOhm in series from sensor AO to GPIO4; 20 kOhm from GPIO4 to GND.
 // The sensor-output to ADC-input multiplier is (10k + 5.1k + 20k) / 20k = 1.755.
 #define TURBIDITY_DIVIDER_MULTIPLIER 1.755f
-// Set to the measured SEN0189 clean-water AO voltage (volts).
-#define TURBIDITY_V_CLEAR_VOLTS 3.72f
-#define CLARITY_CLEAR_REFERENCE_ADC 1242
-#define CLARITY_CLOUDY_REFERENCE_ADC 800
+// Mean of your clean-water readings: 3.90V, 3.91V, 3.92V.
+// This is the firmware's clean-water reference for the NTU voltage correction.
+#define TURBIDITY_V_CLEAR_VOLTS 3.91f
+#define TURBIDITY_GOOD_MIN_VOLTS 3.90f
+#define TURBIDITY_POOR_MAX_VOLTS 3.74f
+
+// Water status is based on the existing calibrated clarity percentage (0-100%).
+#define TURBIDITY_CLARITY_GOOD_MIN_PERCENT 80.0f
+#define TURBIDITY_CLARITY_WARNING_MIN_PERCENT 50.0f
+// Defaults match the clear-water ADC range observed on this ESP32-S3 setup.
+// Users can still capture their own clear/cloudy references in Sensor Calibration.
+#define CLARITY_CLEAR_REFERENCE_ADC 980
+#define CLARITY_CLOUDY_REFERENCE_ADC 700
 
 // Legacy SEN0189 polynomial defaults. Override curve and limits only with known-NTU standards.
 #ifndef TURBIDITY_NTU_REFERENCE_CLEAR_VOLTS
@@ -59,8 +74,9 @@
 // Raw ADC counts are never treated as NTU. Statuses are indicators, not safety claims.
 #define TURBIDITY_CALIBRATED 0
 
-// Enable only after validating the NTU curve with known reference solutions.
+// Firmware calculates the configured NTU estimate locally.
 #ifndef TURBIDITY_NTU_CALIBRATED
+  // Keep NTU disabled until validated with traceable reference solutions.
   #define TURBIDITY_NTU_CALIBRATED 0
 #endif
 

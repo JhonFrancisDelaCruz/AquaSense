@@ -30,7 +30,9 @@ const REQUIRED_PROVISIONING_CHARS = [BLE_SSID, BLE_PASSWORD, BLE_COMMAND, BLE_ST
 const DEFAULT_ATT_MTU = 23;
 const REQUESTED_ATT_MTU = 247;
 const MAX_GATT_ATTRIBUTE_BYTES = 512;
-const SCAN_TIMEOUT_MS = 12000;
+const SCAN_TIMEOUT_MS = 4000;
+const SCAN_QUIET_MS = 500;
+const DISCOVERY_CACHE_TTL_MS = 20000;
 const CONNECT_TIMEOUT_MS = 15000;
 
 let bleInstance = null;
@@ -42,6 +44,7 @@ let negotiatedMtu = DEFAULT_ATT_MTU;
 let discoveredCharacteristics = [];
 let connectPromise = null;
 let cycleActionPromise = null;
+const recentlyDiscoveredDevices = new Map();
 
 const disconnectListeners = new Set();
 const statusListeners = new Set();
@@ -174,6 +177,7 @@ export function getConnectedDeviceName() {
 }
 
 function matchesAquaSenseDevice(device) {
+  if (!device || typeof device !== 'object') return false;
   const serviceTarget = BLE_SERVICE.toLowerCase();
   const normalizedName = String(device.name || '').trim().toLowerCase();
   return normalizedName === 'aquasense-esp32' ||
@@ -204,8 +208,10 @@ export async function scanForAquaSenseDevices(isCancelled = () => false) {
   return new Promise((resolve, reject) => {
     let done = false;
     const found = new Map();
+    let quietTimer = null;
     const cleanup = () => {
       clearTimeout(timeout);
+      clearTimeout(quietTimer);
       clearInterval(poll);
       try {
         ble.stopScan();
@@ -228,6 +234,7 @@ export async function scanForAquaSenseDevices(isCancelled = () => false) {
       else finish(new Error('No AquaSense device found. Keep the ESP32 powered on and nearby, then try again.'));
     }, SCAN_TIMEOUT_MS);
 
+    recentlyDiscoveredDevices.clear();
     try {
       ble.startScan(
         {
@@ -236,10 +243,11 @@ export async function scanForAquaSenseDevices(isCancelled = () => false) {
         },
         (device) => {
           if (done || !device?.id || !matchesAquaSenseDevice(device)) return;
-          found.set(device.id, {
-            id: device.id,
-            name: device.name || 'Aquasense-ESP32',
-          });
+          const discovered = { id: device.id, name: device.name || 'Aquasense-ESP32' };
+          found.set(device.id, discovered);
+          recentlyDiscoveredDevices.set(device.id, { device: discovered, discoveredAt: Date.now() });
+          clearTimeout(quietTimer);
+          quietTimer = setTimeout(() => finish(), SCAN_QUIET_MS);
         },
         (error) => finish(new Error(formatBleError(error, 'Bluetooth scan failed.'))),
       );
@@ -310,67 +318,80 @@ export async function connectDevice(isCancelled = () => false, targetDeviceId = 
     const serviceTarget = BLE_SERVICE.toLowerCase();
     const scanMode = bleNitroModule?.AndroidScanMode?.LowLatency;
 
-    const found = await new Promise((resolve, reject) => {
-      let done = false;
-      const cleanup = () => {
-        clearTimeout(timeout);
-        clearInterval(poll);
+    const cachedDiscovery = targetDeviceId
+      ? recentlyDiscoveredDevices.get(targetDeviceId)
+      : [...recentlyDiscoveredDevices.values()][0];
+    let found = cachedDiscovery && Date.now() - cachedDiscovery.discoveredAt <= DISCOVERY_CACHE_TTL_MS
+      ? cachedDiscovery.device
+      : null;
+    if (found) {
+      console.log(`[BLE] Reusing recent discovery: ${found.name} (${found.id})`);
+    } else {
+      found = await new Promise((resolve, reject) => {
+        let done = false;
+        const cleanup = () => {
+          clearTimeout(timeout);
+          clearInterval(poll);
+          try {
+            ble.stopScan();
+          } catch {
+            // Ignore stopScan errors during cleanup.
+          }
+        };
+  
+        const poll = setInterval(() => {
+          if (isCancelled() && !done) {
+            done = true;
+            cleanup();
+            reject(cancelledError());
+          }
+        }, 200);
+  
+        const timeout = setTimeout(() => {
+          if (!done) {
+            done = true;
+            cleanup();
+            reject(new Error(targetDeviceId
+              ? 'The selected AquaSense device is no longer nearby. Scan again and retry.'
+              : 'Aquasense-ESP32 not found. Keep it powered on, nearby, and with Location enabled on older Android devices.'));
+          }
+        }, SCAN_TIMEOUT_MS);
+  
         try {
-          ble.stopScan();
-        } catch {
-          // Ignore stopScan errors during cleanup.
+          ble.startScan(
+            {
+              allowDuplicates: false,
+              ...(scanMode ? { androidScanMode: scanMode } : {}),
+            },
+            (device) => {
+              // BLE scan callbacks can occasionally deliver a null/empty result on Android.
+              // Ignore malformed callbacks instead of dereferencing device.id.
+              if (done || !device?.id) return;
+              if (done || !device?.id) return;
+              if (targetDeviceId ? device.id === targetDeviceId : matchesAquaSenseDevice(device)) {
+                done = true;
+                cleanup();
+                console.log(`[BLE] Device discovered: ${device.name || 'Aquasense-ESP32'} (${device.id})`);
+                resolve(device);
+              }
+            },
+            (error) => {
+              if (!done) {
+                done = true;
+                cleanup();
+                reject(new Error(formatBleError(error, 'Bluetooth scan failed.')));
+              }
+            },
+          );
+        } catch (e) {
+          if (!done) {
+            done = true;
+            cleanup();
+            reject(new Error(formatBleError(e, 'Could not start Bluetooth scan.')));
+          }
         }
-      };
-
-      const poll = setInterval(() => {
-        if (isCancelled() && !done) {
-          done = true;
-          cleanup();
-          reject(cancelledError());
-        }
-      }, 200);
-
-      const timeout = setTimeout(() => {
-        if (!done) {
-          done = true;
-          cleanup();
-          reject(new Error(targetDeviceId
-            ? 'The selected AquaSense device is no longer nearby. Scan again and retry.'
-            : 'Aquasense-ESP32 not found. Keep it powered on, nearby, and with Location enabled on older Android devices.'));
-        }
-      }, SCAN_TIMEOUT_MS);
-
-      try {
-        ble.startScan(
-          {
-            allowDuplicates: false,
-            ...(scanMode ? { androidScanMode: scanMode } : {}),
-          },
-          (device) => {
-            if (done) return;
-            if (targetDeviceId ? device.id === targetDeviceId : matchesAquaSenseDevice(device)) {
-              done = true;
-              cleanup();
-              console.log(`[BLE] Device discovered: ${device.name || 'Aquasense-ESP32'} (${device.id})`);
-              resolve(device);
-            }
-          },
-          (error) => {
-            if (!done) {
-              done = true;
-              cleanup();
-              reject(new Error(formatBleError(error, 'Bluetooth scan failed.')));
-            }
-          },
-        );
-      } catch (e) {
-        if (!done) {
-          done = true;
-          cleanup();
-          reject(new Error(formatBleError(e, 'Could not start Bluetooth scan.')));
-        }
-      }
-    });
+      });
+    }
 
     if (isCancelled()) throw cancelledError();
 

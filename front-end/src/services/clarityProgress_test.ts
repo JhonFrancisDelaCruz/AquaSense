@@ -22,36 +22,42 @@ Deno.test('clarity progress uses the same ratio at responsive container widths',
   }
 });
 
-Deno.test('clarity percentage uses the fixed firmware-matched endpoints regardless of saved references', () => {
+Deno.test('captured clear and cloudy ADC references control the clarity percentage', () => {
   const higherIsClearer = {
-    clear_reference_adc: 900,
-    cloudy_reference_adc: 100,
+    clear_reference_adc: 1200,
+    cloudy_reference_adc: 800,
+    clear_threshold_adc: 1200,
+    cloudy_threshold_adc: 800,
   };
-  assert(calculateClarityPercentage(1242, higherIsClearer) === 100, 'clear endpoint must be 100%');
-  assert(calculateClarityPercentage(1000, higherIsClearer) === 45.25, 'ADC 1000 must map to 45.25%');
-  assert(calculateClarityPercentage(900, higherIsClearer) === 22.62, 'ADC 900 must map to 22.62%');
-  assert(calculateClarityPercentage(800, higherIsClearer) === 0, 'cloudy endpoint must be 0%');
-  assert(calculateClarityPercentage(1300, higherIsClearer) === 100, 'readings above the clear reference must clamp to 100%');
-  assert(calculateClarityPercentage(0, higherIsClearer) === 0, 'readings below the cloudy reference must clamp to 0%');
-  assert(calculateClarityPercentage(1000, {
+  assert(calculateClarityPercentage(1200, higherIsClearer) === 100, 'captured clear endpoint must be 100%');
+  assert(calculateClarityPercentage(1000, higherIsClearer) === 50, 'midpoint between captured samples must be 50%');
+  assert(calculateClarityPercentage(800, higherIsClearer) === 0, 'captured cloudy endpoint must be 0%');
+  assert(calculateClarityPercentage(1300, higherIsClearer) === 100, 'readings above clear must clamp to 100%');
+  assert(calculateClarityPercentage(700, higherIsClearer) === 0, 'readings below cloudy must clamp to 0%');
+  const reversed = {
     clear_reference_adc: 100,
     cloudy_reference_adc: 900,
-  }) === 45.25, 'saved reversed endpoints must not reverse the firmware calibration');
+    clear_threshold_adc: 100,
+    cloudy_threshold_adc: 900,
+  };
+  assert(calculateClarityPercentage(500, reversed) === null, 'reversed sensor references must not produce a misleading percentage');
 });
 
 Deno.test('clarity follows real zero and changing ADC readings without dropping zero', () => {
   const calibration = {
     clear_reference_adc: 1000,
     cloudy_reference_adc: 0,
+    clear_threshold_adc: 1000,
+    cloudy_threshold_adc: 0,
   };
   const sequence = [
-    { adc: 975, expected: 39.59 },
-    { adc: 980, expected: 40.72 },
+    { adc: 975, expected: 97.5 },
+    { adc: 980, expected: 98 },
     { adc: 0, expected: 0 },
     { adc: 0, expected: 0 },
-    { adc: 5, expected: 0 },
-    { adc: 500, expected: 0 },
-    { adc: 975, expected: 39.59 },
+    { adc: 5, expected: 0.5 },
+    { adc: 500, expected: 50 },
+    { adc: 975, expected: 97.5 },
   ];
 
   sequence.forEach(({ adc, expected }) => {
@@ -86,34 +92,37 @@ Deno.test('fixed endpoints follow the linear 1242-to-800 calibration', () => {
     calculateClarityResult(1000, {
       clear_reference_adc: 1242,
       cloudy_reference_adc: 800,
+      clear_threshold_adc: 1242,
+      cloudy_threshold_adc: 800,
       clarity_sensitivity_exponent: 5,
     }).percentage === 45.25,
     'legacy exponent settings must not change the required linear calculation',
   );
 });
 
-Deno.test('clarity percentage uses fixed endpoints but rejects missing or invalid ADC readings', () => {
+Deno.test('clarity percentage rejects missing readings and invalid captured references', () => {
   assert(calculateClarityPercentage(null, null) === null, 'a missing reading must not produce a percentage');
   assert(calculateClarityPercentage(500, {
     clear_reference_adc: 500,
     cloudy_reference_adc: 500,
-  }) === 0, 'saved calibration endpoints do not invalidate or override the fixed calibration');
+    clear_threshold_adc: 500,
+    cloudy_threshold_adc: 500,
+  }) === null, 'identical captured references must not produce a percentage');
   assert(calculateClarityPercentage(1000, {
     clear_reference_adc: 5000,
     cloudy_reference_adc: 100,
-  }) === 45.25, 'out-of-range saved references must not override fixed endpoints');
-  assert(calculateClarityPercentage(null, {
+    clear_threshold_adc: 5000,
+    cloudy_threshold_adc: 100,
+  }) === null, 'out-of-range saved references must not override or bypass validation');
+  const valid = {
     clear_reference_adc: 900,
     cloudy_reference_adc: 100,
-  }) === null, 'a missing sensor reading must not produce a percentage');
-  assert(calculateClarityPercentage(4096, {
-    clear_reference_adc: 900,
-    cloudy_reference_adc: 100,
-  }) === null, 'out-of-range ADC readings are invalid');
-  assert(
-    calculateClarityResult(1000, { clear_reference_adc: 5000, cloudy_reference_adc: 100 }).percentage === 45.25,
-    'invalid saved calibration must not override the firmware-matched calculation',
-  );
+    clear_threshold_adc: 900,
+    cloudy_threshold_adc: 100,
+  };
+  assert(calculateClarityPercentage(null, valid) === null, 'a missing sensor reading must not produce a percentage');
+  assert(calculateClarityPercentage(4096, valid) === null, 'out-of-range ADC readings are invalid');
+  assert(calculateClarityResult(1000, valid).percentage === 100, 'valid captured endpoints must control the percentage');
 });
 
 Deno.test('clarity progress is empty for unavailable calibration and clamps invalid ranges', () => {

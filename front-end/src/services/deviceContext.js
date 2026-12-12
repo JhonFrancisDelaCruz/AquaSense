@@ -10,7 +10,7 @@ import React, {
 import { AppState } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from './supabase';
-import { useAuth } from './auth';
+import { connectToAquaSenseWifi, disconnectAquaSenseWifi } from './esp32Wifi';
 import {
   clearVerifiedOfflineDevice,
   getVerifiedOfflineDevice,
@@ -50,18 +50,22 @@ import {
 const DeviceContext = createContext(null);
 const ACTIVE_DEVICE_KEY = 'aquasense.activeDeviceId.v2';
 const LEGACY_ACTIVE_DEVICE_KEY = 'aquasense.activeDeviceId';
+const LOCAL_DEVICE_DATA_KEY = 'aquasense.localDevice.v1';
+const LOCAL_SCOPE = 'local';
+const LOCAL_OFFLINE_MODE_KEY = 'aquasense.offlineMode.local';
 const EMPTY_DEVICE_LIST = [];
 
 export function DeviceProvider({ children }) {
-  const { session, user, isOffline } = useAuth();
-  const userId = user?.id || '';
-  const accessToken = session?.access_token || '';
+  // Direct ESP32 Wi-Fi mode does not require an account.
+  const isOffline = true;
+  const userId = '';
+  const accessToken = '';
   const [devices, setDevices] = useState([]);
   const [activeDeviceId, setActiveDeviceId] = useState('');
   const [ownershipOffline, setOwnershipOffline] = useState(false);
-  const [loading, setLoading] = useState(Boolean(supabase));
+  const [loading, setLoading] = useState(false);
   const [loadedUserId, setLoadedUserId] = useState('');
-  const [assignmentStatus, setAssignmentStatus] = useState(supabase ? 'loading' : 'unavailable');
+  const [assignmentStatus, setAssignmentStatus] = useState('unavailable');
   const [offlineModeState, setOfflineModeState] = useState({
     userId: '',
     enabled: false,
@@ -81,24 +85,19 @@ export function DeviceProvider({ children }) {
   const loadPendingRef = useRef(false);
   const selectionPendingRef = useRef(false);
   const persistenceRef = useRef(Promise.resolve());
-  const offlineModeKey = userId ? `aquasense.offlineMode.v1.${userId}` : '';
+  const offlineModeKey = LOCAL_OFFLINE_MODE_KEY;
 
   useEffect(() => {
     let active = true;
     const requestId = offlineModeRequestRef.current + 1;
     offlineModeRequestRef.current = requestId;
-    if (!userId) {
-      setOfflineModeState({ userId: '', enabled: false, loading: false, error: '' });
-      return () => { active = false; };
-    }
-
-    setOfflineModeState({ userId, enabled: false, loading: true, error: '' });
+    setOfflineModeState({ userId: LOCAL_SCOPE, enabled: true, loading: true, error: '' });
     void AsyncStorage.getItem(offlineModeKey)
-      .then((value) => {
+      .then(() => {
         if (active && offlineModeRequestRef.current === requestId) {
           setOfflineModeState({
-            userId,
-            enabled: value === 'true',
+            userId: LOCAL_SCOPE,
+            enabled: true,
             loading: false,
             error: '',
           });
@@ -107,8 +106,8 @@ export function DeviceProvider({ children }) {
       .catch((storageError) => {
         if (active && offlineModeRequestRef.current === requestId) {
           setOfflineModeState({
-            userId,
-            enabled: false,
+            userId: LOCAL_SCOPE,
+            enabled: true,
             loading: false,
             error: `Offline Mode preference could not be loaded: ${storageError?.message || 'storage error'}`,
           });
@@ -118,11 +117,8 @@ export function DeviceProvider({ children }) {
     return () => { active = false; };
   }, [offlineModeKey, userId]);
 
-  const setOfflineModeEnabled = useCallback(async (enabled) => {
-    if (!userId || !offlineModeKey) {
-      throw new Error('Sign in before changing Offline Mode.');
-    }
-    const nextEnabled = Boolean(enabled);
+  const setOfflineModeEnabled = useCallback(async () => {
+    const nextEnabled = true;
     const requestId = offlineModeRequestRef.current + 1;
     offlineModeRequestRef.current = requestId;
     const operation = offlineModeWriteRef.current
@@ -133,7 +129,7 @@ export function DeviceProvider({ children }) {
       await operation;
       if (offlineModeRequestRef.current === requestId) {
         setOfflineModeState({
-          userId,
+          userId: LOCAL_SCOPE,
           enabled: nextEnabled,
           loading: false,
           error: '',
@@ -141,7 +137,7 @@ export function DeviceProvider({ children }) {
       }
     } catch (storageError) {
       if (offlineModeRequestRef.current === requestId) {
-        setOfflineModeState((current) => current.userId === userId
+        setOfflineModeState((current) => current.userId === LOCAL_SCOPE
           ? {
             ...current,
             loading: false,
@@ -219,13 +215,33 @@ export function DeviceProvider({ children }) {
     }
     const requestId = requestEpoch.current.begin();
     if (!userId) {
+      try {
+        const saved = await AsyncStorage.getItem(LOCAL_DEVICE_DATA_KEY);
+        const localDevice = saved ? JSON.parse(saved) : null;
+        const localId = normalizeDeviceId(localDevice?.id);
+        if (localId && requestEpoch.current.isCurrent(requestId)) {
+          const rows = [{ ...localDevice, id: localId, device_name: localDevice.device_name || 'AquaSense ESP32' }];
+          setDevices(rows);
+          devicesRef.current = rows;
+          activeDeviceIdRef.current = localId;
+          setActiveDeviceId(localId);
+          setLoadedUserId(LOCAL_SCOPE);
+          setAssignmentStatus('confirmed');
+          setOwnershipOffline(true);
+          setError('');
+          setLoading(false);
+          return rows;
+        }
+      } catch (storageError) {
+        setError('Saved device could not be loaded: ' + (storageError?.message || 'storage error'));
+      }
       clearSelection();
       setDevices([]);
+      devicesRef.current = [];
       setOwnershipOffline(false);
-      setLoadedUserId('');
+      setLoadedUserId(LOCAL_SCOPE);
       setLoading(false);
       setAssignmentStatus('unavailable');
-      setError('');
       return [];
     }
 
@@ -342,6 +358,42 @@ export function DeviceProvider({ children }) {
     commitAssignedDevice,
   ]);
 
+  const connectLocalDevice = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const physicalDevice = await connectToAquaSenseWifi();
+      const deviceId = normalizeDeviceId(physicalDevice?.device_id);
+      if (!deviceId) throw new Error('The ESP32 did not provide a valid device ID.');
+      const localDevice = {
+        id: deviceId,
+        device_name: physicalDevice?.name || 'AquaSense ESP32',
+        is_online: true,
+        last_seen: new Date().toISOString(),
+        connection_type: 'direct_wifi',
+      };
+      await AsyncStorage.setItem(LOCAL_DEVICE_DATA_KEY, JSON.stringify(localDevice));
+      await AsyncStorage.setItem(ACTIVE_DEVICE_KEY, deviceId);
+      const rows = [localDevice];
+      devicesRef.current = rows;
+      setDevices(rows);
+      activeDeviceIdRef.current = deviceId;
+      setActiveDeviceId(deviceId);
+      setLoadedUserId(LOCAL_SCOPE);
+      setAssignmentStatus('confirmed');
+      setOwnershipOffline(true);
+      setOfflineModeState({ userId: LOCAL_SCOPE, enabled: true, loading: false, error: '' });
+      setError('');
+      setLoading(false);
+      return localDevice;
+    } catch (connectError) {
+      await disconnectAquaSenseWifi().catch(() => {});
+      setLoading(false);
+      setError(connectError?.message || 'Could not connect to the AquaSense ESP32.');
+      throw connectError;
+    }
+  }, []);
+
   const selectDevice = useCallback(async (deviceId) => {
     const device = findAssignedDevice(devices, deviceId);
     if (!device) throw new Error('The selected device is not authorized.');
@@ -401,6 +453,7 @@ export function DeviceProvider({ children }) {
     loadPendingRef.current = false;
     await persistActiveDevice('');
     await AsyncStorage.removeItem(LEGACY_ACTIVE_DEVICE_KEY);
+    await AsyncStorage.removeItem(LOCAL_DEVICE_DATA_KEY);
     await clearVerifiedOfflineDevice(userId);
   }, [clearSelection, persistActiveDevice, userId]);
 
@@ -447,8 +500,7 @@ export function DeviceProvider({ children }) {
         }
       }
       if (!nextUserId) {
-        setLoading(false);
-        setError('');
+        void loadDevices();
         return;
       }
       void loadDevices();
@@ -474,11 +526,11 @@ export function DeviceProvider({ children }) {
     };
   }, [loadDevices, refreshSelectedDevice]);
 
-  const isAuthenticated = Boolean(userId && (accessToken || isOffline));
-  const offlineModeEnabled = offlineModeState.userId === userId && offlineModeState.enabled;
-  const offlineModeLoading = offlineModeState.userId === userId && offlineModeState.loading;
-  const offlineModeError = offlineModeState.userId === userId ? offlineModeState.error : '';
-  const isCurrentUserLoaded = isAuthenticated && isCurrentUserScope(loadedUserId, userId);
+  const isAuthenticated = false;
+  const offlineModeEnabled = offlineModeState.userId === LOCAL_SCOPE && offlineModeState.enabled;
+  const offlineModeLoading = offlineModeState.userId === LOCAL_SCOPE && offlineModeState.loading;
+  const offlineModeError = offlineModeState.userId === LOCAL_SCOPE ? offlineModeState.error : '';
+  const isCurrentUserLoaded = !userId ? loadedUserId === LOCAL_SCOPE : isAuthenticated && isCurrentUserScope(loadedUserId, userId);
   const visibleDevices = isCurrentUserLoaded ? devices : EMPTY_DEVICE_LIST;
   const visibleActiveDeviceId = isCurrentUserLoaded ? activeDeviceId : '';
   const visibleLoading = isAuthenticated && !isCurrentUserLoaded ? true : loading;
@@ -486,7 +538,7 @@ export function DeviceProvider({ children }) {
   const activeDevice = useMemo(() => {
     return findAssignedDevice(visibleDevices, visibleActiveDeviceId);
   }, [visibleDevices, visibleActiveDeviceId]);
-  const isOwner = Boolean(isAuthenticated && activeDevice);
+  const isOwner = Boolean(activeDevice);
 
   const value = useMemo(() => ({
     devices: visibleDevices,
@@ -501,6 +553,7 @@ export function DeviceProvider({ children }) {
     offlineModeLoading,
     offlineModeError,
     setOfflineModeEnabled,
+    connectLocalDevice,
     error: visibleError,
     loadDevices,
     selectDevice,
@@ -519,6 +572,7 @@ export function DeviceProvider({ children }) {
     offlineModeLoading,
     offlineModeError,
     setOfflineModeEnabled,
+    connectLocalDevice,
     visibleError,
     loadDevices,
     selectDevice,

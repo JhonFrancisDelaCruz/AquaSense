@@ -12,7 +12,7 @@ The source repository and linked production Supabase project have been inspected
 - Active Edge Functions: receive-sensor-data v16, receive-mqtt-sensor-data v4, sync-offline-data v3, authorize-ble-admin v3, enroll-device v3, list-assigned-devices v3, claim-device v1, manage-filtration-cycle v2.
 - Production inventory: one active device, one unexpired unconsumed QR claim token, one enabled MQTT binding, zero owners, and zero sensor readings. The device remains ownerless until the user completes the authenticated QR or BLE PIN claim.
 - The production MQTT binding maps username AquaSense_esp32 to the device-scoped topic aquasense/devices/{device_uuid}/turbidity.
-- Raw ADC (0–4095) is stored in the legacy sensor_readings.turbidity_value column. sensor_voltage, ntu_value, ntu_calibrated, and clarity_percentage are separate fields. NTU remains null/uncalibrated until reference-solution calibration is validated.
+- The ESP32 calculates NTU locally. Only `ntu_value` is sent through MQTT/BLE and stored in `sensor_readings`; raw ADC, voltage, calibration flags, and clarity percentage are not sent or stored. The app displays the firmware value without recalculating it.
 - The offline sync RPC preserves and validates raw ADC, and can be executed only by service_role.
 - Profile RLS policies and auth/profile triggers were deduplicated. The remaining Supabase warnings are leaked-password protection disabled and the intentional authenticated SECURITY DEFINER ownership helper functions.
 

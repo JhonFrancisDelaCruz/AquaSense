@@ -1,8 +1,14 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
-import {
-  isExistingDeviceOwner,
-  isUuid,
-} from "../_shared/deviceAuthorization.ts";
+function isUuid(value: unknown): value is string {
+  return typeof value === "string" &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
+}
+
+function isExistingDeviceOwner(ownerUserId: unknown, authenticatedUserId: unknown): boolean {
+  return typeof ownerUserId === "string" &&
+    typeof authenticatedUserId === "string" &&
+    ownerUserId.toLowerCase() === authenticatedUserId.toLowerCase();
+}
 
 const supabaseUrl = Deno.env.get("SUPABASE_URL") || "";
 const anonKey = Deno.env.get("SUPABASE_ANON_KEY") || "";
@@ -273,6 +279,72 @@ Deno.serve(async (request) => {
   const deviceName = typeof input.device_name === "string"
     ? input.device_name.trim()
     : "";
+  if (action === "issue_qr_claim") {
+    const deviceId = typeof input.device_id === "string"
+      ? input.device_id.toLowerCase()
+      : "";
+    if (!isUuidV4(deviceId)) {
+      return respond({ error: "A valid device ID is required" }, 400);
+    }
+    const operatorDenied = await requireEnrollmentOperator(user.id);
+    if (operatorDenied) return operatorDenied;
+    try {
+      const { data: device, error: deviceError } = await adminClient
+        .from("devices")
+        .select("id,device_name,is_active")
+        .eq("id", deviceId)
+        .maybeSingle();
+      if (deviceError) throw deviceError;
+      if (!device || device.is_active !== true) {
+        return respond({ error: "The device is missing or inactive" }, 404);
+      }
+      const { data: owner, error: ownerError } = await adminClient
+        .from("aquasense_device_owners")
+        .select("user_id")
+        .eq("device_id", deviceId)
+        .maybeSingle();
+      if (ownerError) throw ownerError;
+      if (owner?.user_id) {
+        return respond({ error: "This device is already owned; a new QR claim cannot be issued." }, 409);
+      }
+
+      // The original plaintext token cannot be recovered from its stored hash.
+      // Rotate it and return the new credential exactly once to the trusted operator.
+      const tokenBytes = crypto.getRandomValues(new Uint8Array(32));
+      const claimToken = Array.from(
+        tokenBytes,
+        (byte) => byte.toString(16).padStart(2, "0"),
+      ).join("");
+      const expiresAt = new Date(
+        Date.now() + 30 * 24 * 60 * 60 * 1000,
+      ).toISOString();
+      const { error: tokenError } = await adminClient
+        .from("aquasense_device_qr_claim_tokens")
+        .upsert({
+          device_id: deviceId,
+          token_hash: await sha256Hex(claimToken),
+          expires_at: expiresAt,
+          attempt_count: 0,
+          consumed_at: null,
+        }, { onConflict: "device_id" });
+      if (tokenError) throw tokenError;
+
+      return respond({
+        device_id: deviceId,
+        device_name: device.device_name,
+        qr_claim_token: claimToken,
+        qr_payload: `aquasense://device/v1/${deviceId}?claim=${claimToken}`,
+        expires_at: expiresAt,
+      }, 200);
+    } catch (error) {
+      console.error("QR claim credential rotation failed", {
+        code: error && typeof error === "object" && "code" in error
+          ? error.code
+          : undefined,
+      });
+      return respond({ error: "A new QR claim credential could not be issued" }, 500);
+    }
+  }
   if (action === "provision") {
     if (!deviceName || deviceName.length > 80) {
       return respond({ error: "A valid device name is required" }, 400);

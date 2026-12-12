@@ -29,7 +29,7 @@ export default function Button({
         { height },
         primary ? { backgroundColor: palette.buttonBg } : [styles.ghost, { backgroundColor: palette.softSurface, borderColor: palette.buttonBorder }],
         (disabled || loading) && styles.disabled,
-        pressed && !disabled && !loading && { opacity: 0.85 },
+        pressed && !disabled && !loading && { opacity: 0.9, transform: [{ scale: 0.985 }] },
         style,
       ]}
     >

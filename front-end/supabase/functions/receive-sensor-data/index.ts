@@ -1,10 +1,6 @@
 
 import { createClient } from "npm:@supabase/supabase-js@2";
-import {
-  parseClarityMeasurement,
-  parseNtuMeasurement,
-  parseTurbidityAdc,
-} from "../_shared/ntuMeasurement.ts";
+import { parseNtuMeasurement } from "../_shared/ntuMeasurement.ts";
 
 const supabase = createClient(
   Deno.env.get("SUPABASE_URL")!,
@@ -120,13 +116,7 @@ Deno.serve(async (req) => {
     const waterStatus = body.water_status;
     const readingId = body.reading_id;
     const recordedAt = body.recorded_at;
-    const measurement = parseNtuMeasurement(
-      body.ntu_value,
-      body.sensor_voltage ?? body.filtered_voltage ?? body.voltage,
-      body.ntu_calibrated,
-    );
-    const turbidityAdc = parseTurbidityAdc(body.turbidity_value, body.raw_adc);
-    const clarity = parseClarityMeasurement(body.clarity_percentage);
+    const measurement = parseNtuMeasurement(body.ntu_value);
 
     // 5. Validate sensor data
     if (
@@ -139,9 +129,7 @@ Deno.serve(async (req) => {
         !ISO_TIMESTAMP_RE.test(recordedAt) ||
         !Number.isFinite(Date.parse(recordedAt))
       )) ||
-      measurement === null ||
-      turbidityAdc === null ||
-      clarity === null
+      measurement === null
     ) {
       return jsonResponse({
         error: "Invalid sensor data",
@@ -156,11 +144,7 @@ Deno.serve(async (req) => {
         device_reading_id: readingId,
         data_source: "physical_sensor",
         device_id: deviceId,
-        turbidity_value: turbidityAdc,
-        sensor_voltage: measurement.sensorVoltage,
         ntu_value: measurement.ntuValue,
-        ntu_calibrated: measurement.ntuCalibrated,
-        clarity_percentage: clarity.clarityPercentage,
         water_status: waterStatus,
         ...(recordedAt ? { created_at: recordedAt } : {}),
       }, { onConflict: "device_id,device_reading_id", ignoreDuplicates: true })

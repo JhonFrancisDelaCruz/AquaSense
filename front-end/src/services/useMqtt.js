@@ -2,12 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { isSupabaseConfigured, supabase } from './supabase';
 import { useDevice } from './deviceContext';
 import { matchesDevice, normalizeDeviceId } from './deviceScope';
-import { normalizeAdcValue } from './sensorCalibrationMath';
-import {
-  normalizeClarityPercentage,
-  normalizeNtuValue,
-  normalizeSensorVoltage,
-} from './ntuMeasurements';
+import { normalizeClarityPercentage, normalizeNtuValue } from './ntuMeasurements';
 
 const MqttContext = createContext(null);
 const MAX_LIVE_READINGS = 240;
@@ -15,14 +10,13 @@ const MAX_SEEN_IDS = 1000;
 
 function mapReading(row, deviceId) {
   if (!row || !matchesDevice(row, deviceId) || row.data_source !== 'physical_sensor') return null;
-  const sensorVoltage = normalizeSensorVoltage(row.sensor_voltage);
-  const turbidityValue = typeof row.turbidity_value === 'number'
-    ? normalizeAdcValue(row.turbidity_value)
-    : null;
-  const ntuCalibrated = row.ntu_calibrated === true
-    && sensorVoltage !== null
-    && normalizeNtuValue(row.ntu_value) !== null;
-  const ntuValue = ntuCalibrated ? normalizeNtuValue(row.ntu_value) : null;
+  const ntuValue = normalizeNtuValue(row.ntu_value);
+  const clarityPercentage = normalizeClarityPercentage(row.clarity_percentage);
+  const adcValue = row.turbidity_value ?? row.raw_adc ?? row.adc;
+  const validAdc = adcValue !== null && adcValue !== undefined && adcValue !== ''
+    && Number.isInteger(Number(adcValue)) && Number(adcValue) >= 0 && Number(adcValue) <= 4095;
+  // Keep physical ADC readings even when firmware NTU and stored clarity are absent.
+  if (ntuValue === null && clarityPercentage === null && !validAdc) return null;
   const timestamp = Date.parse(row.created_at);
   if (!Number.isFinite(timestamp)) return null;
 
@@ -33,11 +27,8 @@ function mapReading(row, deviceId) {
     id: `realtime:${readingId}`,
     device_reading_id: readingId,
     device_id: normalizeDeviceId(deviceId),
-    turbidity_value: turbidityValue,
-    sensor_voltage: sensorVoltage,
     ntu_value: ntuValue,
-    ntu_calibrated: ntuCalibrated,
-    clarity_percentage: normalizeClarityPercentage(row.clarity_percentage),
+    clarity_percentage: clarityPercentage,
     mode: row.mode === 'analog' || row.mode === 'digital' ? row.mode : null,
     ntu: row.mode === 'digital' ? null : row.ntu ?? null,
     voltage: row.mode === 'digital' ? null : row.voltage ?? null,

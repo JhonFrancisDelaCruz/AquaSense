@@ -1,5 +1,6 @@
 import { supabase } from './supabase';
-import { sendFiltrationCycleAction } from './provisioning';
+import { newOperationId, sendFiltrationCycleAction } from './provisioning';
+import { isAquaSenseWifiConnected, sendAquaSenseCycleAction } from './esp32Wifi';
 import {
   cacheCloudCycles,
   getOfflineCycles,
@@ -60,11 +61,17 @@ export async function startFiltrationCycle({
 } = {}) {
   const scopedDeviceId = requireDeviceId(deviceId);
   if (!isOwner) throw new Error('Verified Owner access is required to start a filtration cycle.');
-  const { operationId } = await sendFiltrationCycleAction('start', '', {
-    deviceId: scopedDeviceId,
-    isOwner,
-    keepConnected: offlineMode || keepConnected,
-  });
+  let operationId;
+  if (offlineMode || await isAquaSenseWifiConnected()) {
+    operationId = newOperationId();
+    await sendAquaSenseCycleAction('start', operationId, { deviceId: scopedDeviceId });
+  } else {
+    ({ operationId } = await sendFiltrationCycleAction('start', '', {
+      deviceId: scopedDeviceId,
+      isOwner,
+      keepConnected,
+    }));
+  }
   try {
     await recordAlertEvent(scopedDeviceId, 'filtration_cycle_started', `filtration-start:${operationId}`);
   } catch (alertError) {
@@ -92,7 +99,7 @@ export async function startFiltrationCycle({
     initial_turbidity: latestTurbidity ?? null,
     final_turbidity: null,
     status: 'in_progress',
-    source_mode: 'ble_offline',
+    source_mode: 'wifi_ap_offline',
     synced: false,
   });
   return getFiltrationCycles({ deviceId: scopedDeviceId, preferOffline: offlineMode });
@@ -109,11 +116,17 @@ export async function completeFiltrationCycle(cycleId, {
   if (!isOwner) throw new Error('Verified Owner access is required to complete a filtration cycle.');
   const isLocal = String(cycleId || '').startsWith('offline-cycle-');
   const commandCycleId = isLocal ? 'offline' : cycleId;
-  const { operationId } = await sendFiltrationCycleAction('complete', commandCycleId, {
-    deviceId: scopedDeviceId,
-    isOwner,
-    keepConnected: offlineMode || keepConnected,
-  });
+  let operationId;
+  if (offlineMode || await isAquaSenseWifiConnected()) {
+    operationId = newOperationId();
+    await sendAquaSenseCycleAction('complete', operationId, { deviceId: scopedDeviceId });
+  } else {
+    ({ operationId } = await sendFiltrationCycleAction('complete', commandCycleId, {
+      deviceId: scopedDeviceId,
+      isOwner,
+      keepConnected,
+    }));
+  }
   try {
     await recordAlertEvent(
       scopedDeviceId,
@@ -157,11 +170,17 @@ export async function cancelFiltrationCycle(cycleId, {
   if (!isOwner) throw new Error('Verified Owner access is required to cancel a filtration cycle.');
   const isLocal = String(cycleId || '').startsWith('offline-cycle-');
   const commandCycleId = isLocal ? 'offline' : cycleId;
-  const { operationId } = await sendFiltrationCycleAction('cancel', commandCycleId, {
-    deviceId: scopedDeviceId,
-    isOwner,
-    keepConnected: offlineMode || keepConnected,
-  });
+  let operationId;
+  if (offlineMode || await isAquaSenseWifiConnected()) {
+    operationId = newOperationId();
+    await sendAquaSenseCycleAction('cancel', operationId, { deviceId: scopedDeviceId });
+  } else {
+    ({ operationId } = await sendFiltrationCycleAction('cancel', commandCycleId, {
+      deviceId: scopedDeviceId,
+      isOwner,
+      keepConnected,
+    }));
+  }
 
   const localCycles = await getOfflineCycles(scopedDeviceId);
   const matched = localCycles.find((item) => item.id === cycleId);

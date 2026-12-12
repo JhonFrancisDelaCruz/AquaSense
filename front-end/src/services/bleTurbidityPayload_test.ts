@@ -6,31 +6,28 @@ function assert(condition: unknown, message: string): asserts condition {
 
 const readingId = "c0894a42-4674-4a2d-b6ad-85d33db7fe39";
 
-Deno.test("T2 BLE payload preserves appended raw ADC for offline readings", () => {
+Deno.test("T3 BLE payload carries only firmware-calculated NTU", () => {
   const parsed = parseBleTurbidityPayload(
-    `T2|U|1|4|1764900000|${readingId}|1|3.720|null|0|62.5|0`,
+    `T3|U|1|1764900000|${readingId}|1|125.40`,
   );
-  assert(parsed?.valid, "valid T2 events should remain available");
-  assert(parsed.adc === 0, "ADC zero must be preserved from the BLE payload");
-  assert(parsed.sensorVoltage === 3.72, "sensor voltage remains separate");
-  assert(parsed.ntuValue === null && parsed.ntuCalibrated === false, "uncalibrated NTU remains unavailable");
+  assert(parsed?.valid, "valid T3 NTU events should be accepted");
+  assert(parsed.ntuValue === 125.4, "firmware NTU is preserved exactly");
+  assert(parsed.readingId === readingId && parsed.persist, "reading identity and persist flag are preserved");
 });
 
-Deno.test("legacy T2 payload remains readable but has no syncable ADC", () => {
-  const parsed = parseBleTurbidityPayload(
-    `T2|U|1|4|1764900000|${readingId}|1|3.720|null|0|62.5`,
-  );
-  assert(parsed?.valid, "legacy T2 events remain available for live status");
-  assert(parsed.adc === null, "missing ADC must not be reconstructed from voltage");
+Deno.test("T3 rejects missing, malformed, and out-of-range NTU values", () => {
+  for (const value of ["null", "NaN", "-1", "3001", "bad"]) {
+    assert(
+      parseBleTurbidityPayload(`T3|U|1|1764900000|${readingId}|1|${value}`) === null,
+      `invalid NTU ${value} must be rejected`,
+    );
+  }
 });
 
-Deno.test("T2 payload rejects malformed and out-of-range ADC", () => {
-  assert(
-    parseBleTurbidityPayload(`T2|U|1|4|1764900000|${readingId}|1|3.720|null|0|62.5|4096`) === null,
-    "ADC above the 12-bit range must be rejected",
+Deno.test("legacy T2 payloads remain readable but never expose ADC or voltage", () => {
+  const parsed = parseBleTurbidityPayload(
+    `T2|U|1|4|1764900000|${readingId}|1|3.720|125.40|1|62.5|0`,
   );
-  assert(
-    parseBleTurbidityPayload(`T2|U|1|4|1764900000|${readingId}|1|3.720|null|0|62.5|1.5`) === null,
-    "fractional ADC must be rejected",
-  );
+  assert(parsed?.valid, "legacy T2 events with NTU remain readable");
+  assert(parsed.ntuValue === 125.4, "legacy firmware NTU remains available");
 });

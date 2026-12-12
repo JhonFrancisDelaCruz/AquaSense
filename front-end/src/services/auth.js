@@ -357,7 +357,9 @@ export function AuthProvider({ children }) {
   const resetPassword = useCallback(async (email) => {
     if (!supabase) throw new Error('Supabase is not configured.');
     const normalizedEmail = normalizeEmail(email);
-    const { error } = await supabase.auth.resetPasswordForEmail(normalizedEmail);
+    const { error } = await supabase.auth.resetPasswordForEmail(normalizedEmail, {
+      redirectTo: 'aquasense://auth/callback',
+    });
     if (error) throw error;
   }, []);
 
@@ -430,10 +432,11 @@ export function AuthProvider({ children }) {
   }, [enqueueStorageOperation, setOfflineIdentity]);
 
   const user = session?.user ?? offlineIdentity;
-  const isOffline = Boolean(
-    networkAvailable === false ||
-    (!session?.access_token && offlineIdentity),
-  );
+  // Do not force the user into Offline Mode just because Expo's network
+  // reachability probe reports false. Keep Online as the default while a
+  // valid Supabase session exists; Offline Mode is an explicit user choice.
+  // A cached identity is used only when no authenticated session can be restored.
+  const isOffline = Boolean(!session?.access_token && offlineIdentity);
 
   const value = useMemo(() => ({
     session,

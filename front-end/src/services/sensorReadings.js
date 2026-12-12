@@ -1,21 +1,20 @@
-import { normalizeCalibratedNtuValue } from './ntuMeasurements.js';
+import { normalizeCalibratedNtuValue, normalizeNtuValue } from './ntuMeasurements.js';
 
-const MAX_ADC_VALUE = 4095;
+const MAX_NTU_VALUE = 3000;
 const MAX_FUTURE_READING_MS = 5 * 60 * 1000;
 const STALE_READING_MS = 2 * 60 * 1000;
 const MAX_MERGED_READINGS = 200;
 
 export function isValidSensorReading(reading, nowMs = Date.now()) {
   if (!reading || (reading.data_source && reading.data_source !== 'physical_sensor')) return false;
-  const rawValue = reading.turbidity_value;
-  if (rawValue !== null && rawValue !== undefined) {
-    if (
-      (typeof rawValue !== 'number' && typeof rawValue !== 'string')
-      || (typeof rawValue === 'string' && rawValue.trim() === '')
-    ) return false;
-    const adc = Number(rawValue);
-    if (!Number.isInteger(adc) || adc < 0 || adc > 4095) return false;
-  }
+  const hasNtu = normalizeNtuValue(reading.ntu_value) !== null;
+  const clarity = reading.clarity_percentage;
+  const hasClarity = clarity !== null && clarity !== undefined && clarity !== ''
+    && Number.isFinite(Number(clarity)) && Number(clarity) >= 0 && Number(clarity) <= 100;
+  const adc = reading.turbidity_value ?? reading.raw_adc ?? reading.adc;
+  const hasAdc = adc !== null && adc !== undefined && adc !== ''
+    && Number.isInteger(Number(adc)) && Number(adc) >= 0 && Number(adc) <= 4095;
+  if (!hasNtu && !hasClarity && !hasAdc) return false;
   const timestamp = Date.parse(reading.created_at);
   return Number.isFinite(timestamp)
     && timestamp <= nowMs + MAX_FUTURE_READING_MS;
@@ -56,8 +55,8 @@ export function mergeSensorReadings(...groups) {
 export function selectRepresentativeSensorReadings(
   readings,
   maxPoints = 60,
-  measurementField = 'turbidity_value',
-  maximumValue = MAX_ADC_VALUE,
+  measurementField = 'ntu_value',
+  maximumValue = MAX_NTU_VALUE,
 ) {
   if (!Number.isInteger(maxPoints) || maxPoints < 3) {
     throw new Error('Graph point limit must be at least three.');
@@ -135,9 +134,13 @@ export function selectRepresentativeSensorReadings(
 }
 
 export function selectRepresentativeNtuReadings(readings, maxPoints = 60) {
-  const calibratedReadings = (Array.isArray(readings) ? readings : [])
-    .filter((reading) => normalizeCalibratedNtuValue(reading) !== null);
-  return selectRepresentativeSensorReadings(calibratedReadings, maxPoints, 'ntu_value', 3000);
+  const ntuReadings = (Array.isArray(readings) ? readings : [])
+    .map((reading) => {
+      const ntu = normalizeCalibratedNtuValue(reading);
+      return ntu === null ? null : { ...reading, ntu_value: ntu };
+    })
+    .filter(Boolean);
+  return selectRepresentativeSensorReadings(ntuReadings, maxPoints, 'ntu_value', 3000);
 }
 
 export function isSensorReadingStale(reading, nowMs = Date.now()) {

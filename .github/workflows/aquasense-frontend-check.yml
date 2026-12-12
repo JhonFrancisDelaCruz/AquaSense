@@ -1,0 +1,42 @@
+name: AquaSense Android source checks
+
+on:
+  push:
+    branches:
+      - fix/aquasense-registration-wifi-sensor
+  pull_request:
+    branches:
+      - fix/aquasense-registration-wifi-sensor
+  workflow_dispatch:
+
+jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: front-end
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: front-end/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npx tsc --noEmit
+      - uses: denoland/setup-deno@v2
+      - name: Run service unit tests
+        run: deno test src/services/*_test.ts
+      - run: npx expo config --type public
+      - run: npx expo export --platform android --output-dir dist-android
+
+      - name: Build production Android App Bundle with EAS
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          if [ -z "$EXPO_TOKEN" ]; then
+            echo "::error::EXPO_TOKEN is missing. Add it in GitHub repository Settings > Secrets and variables > Actions, then rerun this workflow. Production Android AAB was not built."
+            exit 1
+          fi
+          npx eas-cli@latest build --platform android --profile production --non-interactive --wait

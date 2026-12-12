@@ -1,9 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
-import {
-  parseClarityMeasurement,
-  parseNtuMeasurement,
-  parseTurbidityAdc,
-} from "../_shared/ntuMeasurement.ts";
+import { parseNtuMeasurement } from "../_shared/ntuMeasurement.ts";
 import { resolveMqttDevice, UUID_V4_RE } from "./mqttValidation.ts";
 
 const supabase = createClient(
@@ -37,21 +33,43 @@ Deno.serve(async (request) => {
     return respond({ error: "Method not allowed" }, 405);
   }
 
-  if (
-    !expectedHookSecret ||
-    !equalSecret(
-      request.headers.get("x-emqx-webhook-secret") || "",
-      expectedHookSecret,
-    )
-  ) {
+  if (!expectedHookSecret) {
+    console.error("[MQTT] Webhook rejected: EMQX_WEBHOOK_SECRET is not configured in Edge Function secrets.");
+    return respond({ error: "Unauthorized webhook" }, 401);
+  }
+
+  const providedHookSecret = request.headers.get("x-emqx-webhook-secret") || "";
+  if (!providedHookSecret) {
+    console.error("[MQTT] Webhook rejected: x-emqx-webhook-secret header is missing.");
+    return respond({ error: "Unauthorized webhook" }, 401);
+  }
+  if (!equalSecret(providedHookSecret, expectedHookSecret)) {
+    console.error("[MQTT] Webhook rejected: shared secret does not match.");
     return respond({ error: "Unauthorized webhook" }, 401);
   }
 
   try {
-    const envelope = await request.json();
+    // EMQX can render an absent rule-template field as the bare token
+    // "undefined", which is not valid JSON. Normalize only bare JSON values
+    // before parsing; quoted text and numeric values remain untouched.
+    const rawEnvelope = await request.text();
+    let envelope: any;
+    try {
+      envelope = JSON.parse(rawEnvelope);
+    } catch (parseError) {
+      const normalizedEnvelope = rawEnvelope.replace(
+        /(:\s*)undefined(?=\s*[,}])/g,
+        "$1null",
+      );
+      try {
+        envelope = JSON.parse(normalizedEnvelope);
+      } catch {
+        throw parseError;
+      }
+    }
 
     const body = typeof envelope?.payload === "string"
-      ? JSON.parse(envelope.payload)
+      ? JSON.parse(envelope.payload.replace(/(:\s*)undefined(?=\s*[,}])/g, "$1null"))
       : envelope?.payload;
 
     if (!body || typeof body !== "object" || Array.isArray(body)) {
@@ -59,13 +77,7 @@ Deno.serve(async (request) => {
     }
 
     const status = body.water_status;
-    const measurement = parseNtuMeasurement(
-      body.ntu_value,
-      body.sensor_voltage ?? body.filtered_voltage ?? body.voltage,
-      body.ntu_calibrated,
-    );
-    const turbidityAdc = parseTurbidityAdc(body.turbidity_value, body.raw_adc);
-    const clarity = parseClarityMeasurement(body.clarity_percentage);
+    const measurement = parseNtuMeasurement(body.ntu_value);
     const mqttUsername = envelope?.username;
     const bodyDeviceId = body.device_id;
     const readingId = body.reading_id;
@@ -81,9 +93,7 @@ Deno.serve(async (request) => {
       typeof timestamp !== "string" ||
       !ISO_TIMESTAMP_RE.test(timestamp) ||
       !Number.isFinite(Date.parse(timestamp)) ||
-      measurement === null ||
-      turbidityAdc === null ||
-      clarity === null
+      measurement === null
     ) {
       return respond({ error: "Invalid MQTT sensor event" }, 400);
     }
@@ -114,6 +124,7 @@ Deno.serve(async (request) => {
       device,
     );
     if (!identity.deviceId) {
+      console.error("[MQTT] Device identity rejected:", identity.error || "MQTT identity rejected");
       return respond(
         { error: identity.error || "MQTT identity rejected" },
         401,
@@ -131,11 +142,7 @@ Deno.serve(async (request) => {
           device_reading_id: readingId,
           data_source: "physical_sensor",
           device_id: deviceId,
-          turbidity_value: turbidityAdc,
-          sensor_voltage: measurement.sensorVoltage,
           ntu_value: measurement.ntuValue,
-          ntu_calibrated: measurement.ntuCalibrated,
-          clarity_percentage: clarity.clarityPercentage,
           water_status: status,
           created_at: timestamp,
         },

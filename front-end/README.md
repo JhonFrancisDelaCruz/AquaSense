@@ -9,7 +9,11 @@ This app uses [Expo](https://expo.dev).
 
 ## Sensor data display
 
-The Home and Monitoring trend charts plot the physical sensor's raw 12-bit signal (stored in the legacy sensor_readings.turbidity_value column) and label it generically as Signal. The y-axis uses an adaptive range with a 400-count minimum window and expands when the readings move. This signal is not NTU. The separate NTU measurement remains unavailable until the sensor conversion is validated against known reference solutions; never convert historical ADC values into NTU.
+AquaSense displays real ADC readings from the physical SEN0189 sensor and calculates a relative clarity percentage from the configured ADC reference points. NTU is deliberately disabled until the sensor is validated against traceable NTU reference solutions. Raw ADC values are not NTU and must never be presented as a drinking-water safety result.
+
+## Current offline Android mode
+
+The current app entry point uses the local ESP32 Wi-Fi access point and stores reading history on the phone with AsyncStorage. Connect the phone directly to the AquaSense-ESP32 hotspot; no home router or internet connection is required for live local monitoring. Android 10 or newer is required for the app's direct Wi-Fi connection module. The firmware retains legacy BLE/cloud code for compatibility, so this does not mean every legacy integration has been removed.
 
 ## Get started
 

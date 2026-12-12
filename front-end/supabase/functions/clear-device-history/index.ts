@@ -92,8 +92,7 @@ Deno.serve(async (request) => {
     const { count, error: deleteError } = await adminClient
       .from("sensor_readings")
       .delete({ count: "exact" })
-      .eq("device_id", deviceId)
-      .eq("data_source", "physical_sensor");
+      .eq("device_id", deviceId);
     if (deleteError) throw deleteError;
 
     return respond({ success: true, deletedCount: count || 0 });
