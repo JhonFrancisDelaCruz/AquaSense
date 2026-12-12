@@ -64,6 +64,7 @@ export default function AlertsScreen() {
     >
       <View style={styles.header}>
         <View>
+          <Text style={[styles.brandKicker, { color: palette.primary }]}>AQUASENSE</Text>
           <Text style={[styles.title, { color: palette.textStrong }]}>Alerts</Text>
           <Text style={[styles.subtitle, { color: palette.mutedText }]}>{unread} unread</Text>
         </View>
@@ -117,7 +118,8 @@ const styles = StyleSheet.create({
   screen: { flex: 1 },
   content: { paddingBottom: 100 },
   header: { marginHorizontal: 14, marginBottom: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  title: { fontSize: 24, fontWeight: '700' },
+  brandKicker: { fontSize: 9, lineHeight: 13, fontWeight: '800', letterSpacing: 1.5, marginBottom: 3 },
+  title: { fontSize: 24, fontWeight: '700', letterSpacing: -0.35 },
   subtitle: { fontSize: 11, marginTop: 3 },
   actions: { flexDirection: 'row', gap: 14 },
   actionText: { fontSize: 11, fontWeight: '700' },
