@@ -117,12 +117,12 @@ export default function SettingsScreen({ onOpenAbout }) {
   return (
     <ScrollView
       style={[styles.screen, { backgroundColor: palette.background }]}
-      contentContainerStyle={[styles.content, { paddingTop: topInset + 22 }]}
+      contentContainerStyle={[styles.content, { paddingTop: topInset + 18 }]}
       showsVerticalScrollIndicator={false}
     >
       <View style={styles.header}>
         <Text style={[styles.title, { color: palette.textStrong }]}>Settings</Text>
-        <Text style={[styles.subtitle, { color: palette.mutedText }]}>AquaSense device and app settings</Text>
+        <Text style={[styles.subtitle, { color: palette.mutedText }]}>Manage your device, sensor, and app experience.</Text>
       </View>
 
       <View style={[styles.card, { backgroundColor: palette.card, borderColor: palette.border }]}>
@@ -206,25 +206,25 @@ export default function SettingsScreen({ onOpenAbout }) {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  content: { paddingBottom: 110 },
-  header: { marginHorizontal: 16, marginBottom: 14 },
-  title: { fontSize: 25, fontWeight: '700' },
-  subtitle: { fontSize: 12, marginTop: 3 },
-  card: { marginHorizontal: 12, marginTop: 10, padding: 15, borderRadius: 15, borderWidth: 1 },
+  content: { paddingBottom: 124 },
+  header: { marginHorizontal: 18, marginBottom: 18 },
+  title: { fontSize: 30, lineHeight: 36, fontWeight: '800', letterSpacing: -0.7 },
+  subtitle: { fontSize: 13, lineHeight: 19, marginTop: 5 },
+  card: { marginHorizontal: 14, marginTop: 12, padding: 17, borderRadius: 20, borderWidth: 1 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 11 },
-  iconWrap: { width: 38, height: 38, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  iconWrap: { width: 44, height: 44, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
   flex: { flex: 1 },
-  cardTitle: { fontSize: 14, fontWeight: '700' },
-  description: { fontSize: 11, lineHeight: 16, marginTop: 3 },
+  cardTitle: { fontSize: 15, lineHeight: 21, fontWeight: '750' },
+  description: { fontSize: 12, lineHeight: 18, marginTop: 4 },
   dot: { width: 9, height: 9, borderRadius: 5 },
   action: { marginTop: 13 },
   error: { fontSize: 11, marginTop: 9, lineHeight: 16 },
-  themeRow: { flexDirection: 'row', gap: 8, marginTop: 12 },
-  themeOption: { flex: 1, paddingVertical: 10, alignItems: 'center', borderRadius: 10, borderWidth: 1 },
-  themeText: { fontSize: 12, fontWeight: '600' },
+  themeRow: { flexDirection: 'row', gap: 9, marginTop: 15 },
+  themeOption: { flex: 1, minHeight: 46, paddingVertical: 12, alignItems: 'center', justifyContent: 'center', borderRadius: 13, borderWidth: 1 },
+  themeText: { fontSize: 13, fontWeight: '700' },
   thresholdRow: { flexDirection: 'row', alignItems: 'center', gap: 7, borderWidth: 1, borderRadius: 11, padding: 10, marginTop: 10 },
   thresholdTitle: { fontSize: 12, fontWeight: '700' },
   thresholdValue: { minWidth: 42, textAlign: 'center', fontSize: 15, fontWeight: '700', fontVariant: ['tabular-nums'] },
   stepButton: { width: 30, height: 30, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderRadius: 8 },
-  aboutRow: { marginHorizontal: 12, marginTop: 12, padding: 15, borderRadius: 14, borderWidth: 1, flexDirection: 'row', alignItems: 'center' },
+  aboutRow: { marginHorizontal: 14, marginTop: 12, marginBottom: 18, padding: 18, minHeight: 76, borderRadius: 19, borderWidth: 1, flexDirection: 'row', alignItems: 'center' },
 });
