@@ -9,6 +9,15 @@ import { getColors, useTheme } from '../constants/theme';
 import { useAquasense } from '../services/useAquasense';
 import { useDevice } from '../services/deviceContext';
 
+function SettingsGroup({ title, subtitle, palette }) {
+  return (
+    <View style={styles.groupHeading}>
+      <Text style={[styles.groupTitle, { color: palette.mutedText }]}>{title}</Text>
+      <Text style={[styles.groupSubtitle, { color: palette.mutedText }]}>{subtitle}</Text>
+    </View>
+  );
+}
+
 function RgbThresholdSettings({ palette, deviceId }) {
   const [muddyAdc, setMuddyAdc] = useState(800);
   const [clearAdc, setClearAdc] = useState(1242);
@@ -125,6 +134,7 @@ export default function SettingsScreen({ onOpenAbout }) {
         <Text style={[styles.subtitle, { color: palette.mutedText }]}>Manage your device, sensor, and app experience.</Text>
       </View>
 
+      <SettingsGroup title="DEVICE" subtitle="Connection and device access" palette={palette} />
       <View style={[styles.card, { backgroundColor: palette.card, borderColor: palette.border }]}>
         <View style={styles.row}>
           <View style={[styles.iconWrap, { backgroundColor: palette.softSurface }]}>
@@ -156,6 +166,7 @@ export default function SettingsScreen({ onOpenAbout }) {
         ) : null}
       </View>
 
+      <SettingsGroup title="SENSOR" subtitle="Calibration and physical LED behavior" palette={palette} />
       <SensorCalibrationSection />
 
       <View style={[styles.card, { backgroundColor: palette.card, borderColor: palette.border }]}>
@@ -164,8 +175,17 @@ export default function SettingsScreen({ onOpenAbout }) {
         <RgbThresholdSettings palette={palette} deviceId={activeDevice?.device_id || activeDevice?.id} />
       </View>
 
+      <SettingsGroup title="APP PREFERENCES" subtitle="Personalize the AquaSense experience" palette={palette} />
       <View style={[styles.card, { backgroundColor: palette.card, borderColor: palette.border }]}>
-        <Text style={[styles.cardTitle, { color: palette.textStrong }]}>Appearance</Text>
+        <View style={styles.row}>
+          <View style={[styles.iconWrap, { backgroundColor: palette.softSurface }]}>
+            <Icon name="palette" size={19} color={palette.primary} />
+          </View>
+          <View style={styles.flex}>
+            <Text style={[styles.cardTitle, { color: palette.textStrong }]}>Appearance</Text>
+            <Text style={[styles.description, { color: palette.mutedText }]}>Choose how the app looks on your device.</Text>
+          </View>
+        </View>
         <View style={styles.themeRow}>
           {['system', 'light', 'dark'].map((mode) => {
             const selected = themeMode === mode;
@@ -192,13 +212,17 @@ export default function SettingsScreen({ onOpenAbout }) {
       <Pressable
         onPress={onOpenAbout}
         accessibilityRole="button"
-        style={[styles.aboutRow, { borderColor: palette.border }]}
+        accessibilityLabel="About AquaSense"
+        style={[styles.aboutRow, { backgroundColor: palette.card, borderColor: palette.border }]}
       >
-        <View style={styles.flex}>
-          <Text style={[styles.cardTitle, { color: palette.textStrong }]}>About AquaSense</Text>
-          <Text style={[styles.description, { color: palette.mutedText }]}>App information</Text>
+        <View style={[styles.iconWrap, { backgroundColor: palette.softSurface }]}>
+          <Icon name="droplets" size={19} color={palette.primary} />
         </View>
-        <Icon name="chevron-right" size={18} color={palette.mutedText} />
+        <View style={[styles.flex, { marginLeft: 12 }]}>
+          <Text style={[styles.cardTitle, { color: palette.textStrong }]}>About AquaSense</Text>
+          <Text style={[styles.description, { color: palette.mutedText }]}>Research project, system details, and app version.</Text>
+        </View>
+        <Icon name="chevron-right" size={19} color={palette.mutedText} />
       </Pressable>
     </ScrollView>
   );
@@ -210,7 +234,10 @@ const styles = StyleSheet.create({
   header: { marginHorizontal: 18, marginBottom: 18 },
   title: { fontSize: 30, lineHeight: 36, fontWeight: '800', letterSpacing: -0.7 },
   subtitle: { fontSize: 13, lineHeight: 19, marginTop: 5 },
-  card: { marginHorizontal: 14, marginTop: 12, padding: 17, borderRadius: 20, borderWidth: 1 },
+  groupHeading: { marginHorizontal: 18, marginTop: 10, marginBottom: 1, gap: 3 },
+  groupTitle: { fontSize: 10, lineHeight: 14, fontWeight: '800', letterSpacing: 1.25 },
+  groupSubtitle: { fontSize: 11, lineHeight: 16 },
+  card: { marginHorizontal: 14, marginTop: 9, padding: 17, borderRadius: 20, borderWidth: 1 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 11 },
   iconWrap: { width: 44, height: 44, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
   flex: { flex: 1 },
@@ -226,5 +253,5 @@ const styles = StyleSheet.create({
   thresholdTitle: { fontSize: 12, fontWeight: '700' },
   thresholdValue: { minWidth: 42, textAlign: 'center', fontSize: 15, fontWeight: '700', fontVariant: ['tabular-nums'] },
   stepButton: { width: 30, height: 30, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderRadius: 8 },
-  aboutRow: { marginHorizontal: 14, marginTop: 12, marginBottom: 18, padding: 18, minHeight: 76, borderRadius: 19, borderWidth: 1, flexDirection: 'row', alignItems: 'center' },
+  aboutRow: { marginHorizontal: 14, marginTop: 9, marginBottom: 18, padding: 16, minHeight: 78, borderRadius: 20, borderWidth: 1, flexDirection: 'row', alignItems: 'center' },
 });
