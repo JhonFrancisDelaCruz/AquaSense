@@ -58,7 +58,8 @@
           "style": "auto"
         }
       ],
-      "./plugins/with-nearby-wifi-permissions"
+      "./plugins/with-nearby-wifi-permissions",
+      "./plugins/with-aquasense-esp32-cleartext"
     ],
     "experiments": {
       "typedRoutes": true,
