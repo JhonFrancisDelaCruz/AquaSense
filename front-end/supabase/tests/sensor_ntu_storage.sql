@@ -1,129 +1,58 @@
 begin;
 
-select plan(12);
+select plan(7);
 
 select ok(
   exists (
     select 1 from information_schema.columns
-    where table_schema = 'public'
-      and table_name = 'sensor_readings'
-      and column_name = 'sensor_voltage'
+    where table_schema = 'public' and table_name = 'sensor_readings'
+      and column_name = 'ntu_value' and is_nullable = 'NO'
   ),
-  'sensor_voltage column exists'
+  'NTU is the required sensor measurement'
 );
 
 select ok(
-  exists (
+  not exists (
     select 1 from information_schema.columns
-    where table_schema = 'public'
-      and table_name = 'sensor_readings'
-      and column_name = 'ntu_value'
+    where table_schema = 'public' and table_name = 'sensor_readings'
+      and column_name in ('turbidity_value', 'raw_adc', 'sensor_voltage', 'ntu_calibrated', 'clarity_percentage')
   ),
-  'ntu_value column exists'
+  'ADC, voltage, and duplicate derived fields are not stored as sensor measurements'
 );
 
 select ok(
-  exists (
-    select 1 from information_schema.columns
-    where table_schema = 'public'
-      and table_name = 'sensor_readings'
-      and column_name = 'ntu_calibrated'
-  ),
-  'ntu_calibrated column exists'
-);
-
-select ok(
-  exists (
-    select 1 from information_schema.columns
-    where table_schema = 'public'
-      and table_name = 'sensor_readings'
-      and column_name = 'clarity_percentage'
-  ),
-  'clarity_percentage column exists'
-);
-
-select ok(
-  exists (
-    select 1 from information_schema.columns
-    where table_schema = 'public'
-      and table_name = 'sensor_readings'
-      and column_name = 'turbidity_value'
-      and is_nullable = 'NO'
-  ),
-  'raw ADC column remains required for new writes'
-);
-
-select ok(
-  exists (
-    select 1 from information_schema.columns
-    where table_schema = 'public'
-      and table_name = 'sensor_readings'
-      and column_name = 'sensor_voltage'
-      and is_nullable = 'YES'
-  ),
-  'sensor_voltage remains nullable'
-);
-
-select ok(
-  exists (
-    select 1 from information_schema.columns
-    where table_schema = 'public'
-      and table_name = 'sensor_readings'
-      and column_name = 'ntu_value'
-      and is_nullable = 'YES'
-  ),
-  'ntu_value remains nullable'
-);
-
-select ok(
-  exists (
-    select 1 from information_schema.columns
-    where table_schema = 'public'
-      and table_name = 'sensor_readings'
-      and column_name = 'clarity_percentage'
-      and is_nullable = 'YES'
-  ),
-  'clarity_percentage remains nullable'
-);
-
-select ok(
-  exists (
-    select 1
-    from pg_constraint c
-    where c.conrelid = 'public.sensor_readings'::regclass
-      and c.conname = 'sensor_readings_calibrated_ntu_check'
-      and pg_get_constraintdef(c.oid) ilike '%ntu_value IS NULL%'
-  ),
-  'uncalibrated readings cannot store an NTU value'
-);
-
-select ok(
-  has_function_privilege(
-    'service_role',
-    'public.sync_offline_sensor_readings(uuid,jsonb)',
-    'EXECUTE'
-  ),
+  has_function_privilege('service_role', 'public.sync_offline_sensor_readings(uuid,jsonb)', 'EXECUTE'),
   'service_role can execute offline sync'
 );
 
 select ok(
-  not has_function_privilege(
-    'anon',
-    'public.sync_offline_sensor_readings(uuid,jsonb)',
-    'EXECUTE'
-  ),
+  not has_function_privilege('anon', 'public.sync_offline_sensor_readings(uuid,jsonb)', 'EXECUTE'),
   'anon cannot execute offline sync'
 );
 
 select ok(
-  not has_function_privilege(
-    'authenticated',
-    'public.sync_offline_sensor_readings(uuid,jsonb)',
-    'EXECUTE'
+  not has_function_privilege('authenticated', 'public.sync_offline_sensor_readings(uuid,jsonb)', 'EXECUTE'),
+  'authenticated cannot execute offline sync directly'
+);
+
+select ok(
+  exists (
+    select 1 from pg_proc p
+    join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'sync_offline_sensor_readings'
+      and pg_get_functiondef(p.oid) ilike '%ntu_value%'
   ),
-  'authenticated cannot execute offline sync'
+  'offline sync function validates NTU'
+);
+
+select ok(
+  exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'filtration_cycles'
+      and column_name in ('initial_turbidity', 'final_turbidity')
+  ),
+  'filtration cycle snapshots retain NTU values'
 );
 
 select * from finish();
-
 rollback;
