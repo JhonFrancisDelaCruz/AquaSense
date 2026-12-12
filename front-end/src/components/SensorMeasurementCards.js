@@ -17,6 +17,12 @@ export default function SensorMeasurementCards({ reading }) {
     ? numericAdc : null;
   const clarityResult = calculateClarityResult(rawAdc, sensorCalibration);
   const displayClarity = clarityResult.percentage;
+  const estimateRaw = reading?.ntu_estimate;
+  const estimateNumber = estimateRaw === null || estimateRaw === undefined || estimateRaw === ''
+    ? NaN : Number(estimateRaw);
+  const estimatedNtu = reading?.ntu_estimated === true
+    && Number.isFinite(estimateNumber) && estimateNumber >= 0 && estimateNumber <= 3000
+    ? estimateNumber : null;
 
   return (
     <View style={styles.stack}>
@@ -40,6 +46,26 @@ export default function SensorMeasurementCards({ reading }) {
           {rawAdc === null
             ? 'Waiting for a valid raw ADC reading from the ESP32.'
             : 'Real sensor signal · 12-bit ADC · not an NTU measurement.'}
+        </Text>
+      </View>
+      <View style={[styles.card, { backgroundColor: palette.card, borderColor: palette.border }]}>
+        <View style={styles.heading}>
+          <View style={[styles.iconWrap, { backgroundColor: palette.softSurface }]}>
+            <Icon name="activity" size={18} color={palette.textStrong} strokeWidth={1.8} />
+          </View>
+          <View style={styles.headingCopy}>
+            <Text style={[styles.title, { color: palette.textStrong }]}>Estimated Turbidity</Text>
+            <Text style={[styles.unit, { color: palette.mutedText }]}>ESTIMATED NTU · NOT CALIBRATED</Text>
+          </View>
+        </View>
+        <Text style={[styles.sensorValue, { color: estimatedNtu === null ? palette.mutedText : palette.textStrong }]}>
+          {estimatedNtu === null ? '--' : estimatedNtu.toFixed(1)}
+          <Text style={[styles.unit, { color: palette.mutedText }]}> NTU</Text>
+        </Text>
+        <Text style={[styles.caption, { color: palette.mutedText }]}>
+          {estimatedNtu === null
+            ? 'Waiting for the ESP32 to provide an estimate.'
+            : 'Calculated from the SEN0189 voltage curve. This is an estimate, not a calibrated or certified NTU measurement.'}
         </Text>
       </View>
       <View style={[styles.card, { backgroundColor: palette.card, borderColor: palette.border }]}>
