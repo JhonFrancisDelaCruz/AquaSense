@@ -272,7 +272,7 @@ float latestFilteredSensorV = NAN;
 float latestEmaStepV = NAN;
 float latestRawNtu = NAN;      // calculated from the unfiltered window-average voltage
 float latestNtu = NAN;         // calculated from the filtered sensor voltage
-float latestClarityPercentage = NAN; // firmware-calculated clarity percentage from ADC references
+float latestClarityPercentage = NAN; // derived from calculated NTU only
 bool  latestValid = false;
 const char* invalidWhy = "Starting";
 const char* latestStatusStr = "Starting";
@@ -314,7 +314,7 @@ void notifyBleMode();
 void checkWiFiConnection();
 void readTurbiditySensor();
 void filterSensorReadings();
-const char* classifyWaterQuality(float sensorVoltage);
+const char* classifyWaterQuality(float ntu);
 bool isUuidV4(const String& value);
 bool isHexField(const String& value, size_t expectedLength);
 bool isCompleteQueueRecord(const String& payload);
@@ -445,15 +445,6 @@ void setup() {
   analogReadResolution(12);
   analogSetPinAttenuation(SENSOR_PIN, ADC_11db);
 
-  mqttClient.setServer(AQUASENSE_MQTT_HOST, AQUASENSE_MQTT_PORT);
-  mqttClient.setKeepAlive(30);
-  mqttClient.setSocketTimeout(5);
-  mqttClient.setBufferSize(512);
-  if (strlen(AQUASENSE_MQTT_CA_CERT) > 0) {
-    mqttTls.setCACert(AQUASENSE_MQTT_CA_CERT);
-    mqttTls.setTimeout(5000);
-  }
-
   Wire.begin(SDA_PIN, SCL_PIN);
   if (display.begin(SSD1306_SWITCHCAPVCC, OLED_ADDR)) {
     oledOk = true;
@@ -485,11 +476,8 @@ void loop() {
   serviceBleProvisioning();
   serviceDeviceClaimVerification();
   serviceCycleCommand();
-  maintainMqttConnection();
-  if (mqttClient.connected()) mqttClient.loop();
-  handleSendSchedule();
+  // Local-only mode: do not connect to MQTT or publish cloud readings.
   serviceBleTurbidity();
-  syncReadingQueue();
   updateOLED();
   updateRgbStatus();
   delay(1);
@@ -552,10 +540,7 @@ void startOfflineAccessPoint() {
 
   offlineHttpServer.on("/api/v1/readings/current", HTTP_GET, []() {
     String body = "{\"device_id\":\"" + provisionedDeviceId + "\",";
-    body += "\"raw_adc\":" + String(latestAdc);
-    body += ",\"raw_adc_instant\":" + String(latestRawAdc);
-    body += ",\"spread\":" + String(latestSpread);
-    body += ",\"valid\":" + String(latestValid ? "true" : "false");
+    body += "\"valid\":" + String(latestValid ? "true" : "false");
     const bool hasNtuEstimate = latestValid && std::isfinite(latestNtu) &&
       latestNtu >= 0.0f && latestNtu <= AQUASENSE_NTU_MAX_VALUE;
     const bool hasNtu = TURBIDITY_NTU_CALIBRATED && hasNtuEstimate;
@@ -2826,26 +2811,29 @@ void filterSensorReadings() {
     stableWindowCount = nextStableWindowCount;
     previousWindowAdc = latestAdc;
     latestValid = stableWindowCount >= TURBIDITY_STABILITY_WINDOWS;
-    latestClarityPercentage = latestValid
-      ? clarityPercentageFromAdc(latestAdc, rgbClearAdcThreshold, rgbMuddyAdcThreshold)
-      : NAN;
     if (latestValid) {
       invalidWhy = "OK";
-      latestStatusStr = classifyWaterQuality(latestClarityPercentage);
+      latestStatusStr = "Calculating";
     } else {
       invalidWhy = "STABILIZING";
       latestStatusStr = "STABILIZING";
     }
   }
 
-  // NTU is an estimate; clarity percentage drives the Good/Warning/Poor indicator.
-  // ADC and voltage remain internal and are not displayed.
+  // Calculate NTU first; all water-quality indicators are derived from NTU.
   latestRawNtu = latestValid
     ? calculateNTU(latestSensorV, TURBIDITY_V_CLEAR_VOLTS)
     : NAN;
   latestNtu = latestValid
     ? calculateNTU(latestFilteredSensorV, TURBIDITY_V_CLEAR_VOLTS)
     : NAN;
+  if (latestValid && std::isfinite(latestNtu) && latestNtu >= 0.0f && latestNtu <= AQUASENSE_NTU_MAX_VALUE) {
+    latestClarityPercentage = constrain(100.0f * (1.0f - latestNtu / AQUASENSE_NTU_MAX_VALUE), 0.0f, 100.0f);
+    latestStatusStr = classifyWaterQuality(latestNtu);
+  } else {
+    latestClarityPercentage = NAN;
+    if (latestValid) latestStatusStr = "Uncalibrated";
+  }
   const char* calculationStatus = isValidCleanWaterVoltage(TURBIDITY_V_CLEAR_VOLTS)
     ? "ready" : "reference_invalid";
   const char* stabilityStatus = latestValid
@@ -2865,15 +2853,12 @@ void filterSensorReadings() {
 
 // ===================== CLASSIFICATION =====================
 
-const char* classifyWaterQuality(float clarityPercentage) {
+const char* classifyWaterQuality(float ntu) {
   if (!latestValid) return invalidWhy;
-  if (!std::isfinite(clarityPercentage) ||
-      clarityPercentage < 0.0f || clarityPercentage > 100.0f) {
-    return "Uncalibrated";
-  }
-  // Relative clarity indicator thresholds; these are not drinking-water standards.
-  if (clarityPercentage >= TURBIDITY_CLARITY_GOOD_MIN_PERCENT) return "Good";
-  if (clarityPercentage >= TURBIDITY_CLARITY_WARNING_MIN_PERCENT) return "Warning";
+  if (!std::isfinite(ntu) || ntu < 0.0f || ntu > AQUASENSE_NTU_MAX_VALUE) return "Uncalibrated";
+  // Provisional project indicators only; validate with known-NTU standards.
+  if (ntu <= TURBIDITY_GOOD_MAX_NTU) return "Good";
+  if (ntu <= TURBIDITY_WARNING_MAX_NTU) return "Warning";
   return "Poor";
 }
 
@@ -2892,8 +2877,7 @@ void updateOLED() {
   display.setCursor(0, 0);
   display.print("AquaSense");
   display.setCursor(80, 0);
-  display.printf("W%c M%c B%c", wifiOk ? '+' : '-', mqttClient.connected() ? '+' : '-',
-                 bleClientConnected ? '+' : '-');
+  display.printf("W%c B%c", wifiOk ? '+' : '-', bleClientConnected ? '+' : '-');
   display.drawLine(0, 9, 127, 9, SSD1306_WHITE);
 
   if (blePairingPasskeyUntilMs != 0 &&
@@ -2943,9 +2927,7 @@ void updateOLED() {
     display.print(!strcmp(latestStatusStr, "STABILIZING") ? "STABILIZING" : "Sensor: waiting");
   } else {
     display.printf("Status: %s", latestStatusStr);
-    if (std::isfinite(latestClarityPercentage)) {
-      display.printf(" %.0f%%", latestClarityPercentage);
-    }
+ 
   }
 
   const char* cycleLabel = localCycleActive ? "ACTIVE" :
