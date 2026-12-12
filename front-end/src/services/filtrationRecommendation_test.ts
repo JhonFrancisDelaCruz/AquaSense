@@ -1,5 +1,5 @@
 import {
-  estimateAdcCycleRecommendation,
+  estimateNtuCycleRecommendation,
   estimateCycleRecommendation,
 } from "./filtrationRecommendation.js";
 import {
@@ -156,69 +156,28 @@ Deno.test("reaching the approved target does not claim water is safe", () => {
   assert(result.reason?.includes("does not establish water safety"), "the safety caveat must remain visible");
 });
 
-Deno.test("ADC estimate requires three complete, device-scoped cycle readings and captured calibration", () => {
-  const insufficient = estimateAdcCycleRecommendation({
+Deno.test("NTU cycle estimate uses final NTU readings only", () => {
+  const result = estimateNtuCycleRecommendation({
     deviceId,
-    cycles: completedCycles([800, 900]),
-    calibration: higherIsClearer,
+    cycles: completedCycles([800, 600, 400]),
   });
-  const uncalibrated = estimateAdcCycleRecommendation({
-    deviceId,
-    cycles: completedCycles([800, 900, 1000]),
-  });
-  const missingFinal = estimateAdcCycleRecommendation({
-    deviceId,
-    cycles: [...completedCycles([800, 900]), { ...completedCycles([1000])[0], id: "cycle-3", final_turbidity: null }],
-    calibration: higherIsClearer,
-  });
-  assert(insufficient.status === "unavailable", "two cycle readings must not be enough");
-  assert(uncalibrated.status === "unavailable", "an uncaptured clear threshold must not be assumed");
-  assert(missingFinal.status === "unavailable", "missing final ADC data must not be interpolated");
-});
+  assert(result.status === "estimated", "decreasing NTU across completed cycles should produce an estimate");
+  assert(result.estimatedRemainingCycles === 2, "estimate should use the average NTU reduction toward 100 NTU");
+  assert(result.reason?.includes("100 NTU"), "the provisional target must be disclosed");
 
-Deno.test("ADC estimate follows captured sensor direction and refuses cross-device data", () => {
-  const higherTrend = estimateAdcCycleRecommendation({
+  const noImprovement = estimateNtuCycleRecommendation({
     deviceId,
-    cycles: completedCycles([800, 900, 1000]),
-    calibration: higherIsClearer,
+    cycles: completedCycles([800, 700, 750]),
   });
-  const lowerTrend = estimateAdcCycleRecommendation({
-    deviceId,
-    cycles: completedCycles([3000, 2800, 2600]),
-    calibration: {
-      clear_reference_adc: 2400,
-      cloudy_reference_adc: 3600,
-      clear_threshold_adc: 2400,
-      cloudy_threshold_adc: 3600,
-    },
-  });
-  const mixedDevices = estimateAdcCycleRecommendation({
-    deviceId,
-    cycles: [...completedCycles([800, 900, 1000]), ...completedCycles([700], otherDeviceId)],
-    calibration: higherIsClearer,
-  });
-  assert(higherTrend.status === "estimated", "higher-is-clearer response should be honored");
-  assert(higherTrend.estimatedRemainingCycles === 2, "estimate should use the measured distance to the captured clear threshold");
-  assert(lowerTrend.status === "unavailable", "this SEN0189 installation requires higher ADC values for clearer water");
-  assert(lowerTrend.reason?.includes("Clear reference ADC must be higher"), "unsupported reversed calibration should be explained");
-  assert(mixedDevices.status === "unavailable", "readings from another device must not be combined");
-});
+  assert(noImprovement.status === "unavailable", "an NTU increase in the latest cycle must not show progress");
 
-Deno.test("ADC estimate rejects non-improving trends and labels the relative threshold only", () => {
-  const rebound = estimateAdcCycleRecommendation({
+  const reached = estimateNtuCycleRecommendation({
     deviceId,
-    cycles: completedCycles([1000, 900, 850]),
-    calibration: higherIsClearer,
+    cycles: completedCycles([800, 300, 90]),
   });
-  const reached = estimateAdcCycleRecommendation({
-    deviceId,
-    cycles: completedCycles([800, 1000, 1200]),
-    calibration: higherIsClearer,
-  });
-  assert(rebound.status === "unavailable", "a latest cycle that moves away from clear must not be estimated");
-  assert(reached.status === "target_reached", "reaching the captured clear threshold should produce zero remaining");
-  assert(reached.estimatedRemainingCycles === 0, "relative threshold crossing should not imply more cycles");
-  assert(reached.reason?.includes("does not establish water safety"), "the relative indicator must not imply potable water");
+  assert(reached.status === "target_reached", "the provisional NTU target should be explicit");
+  assert(reached.estimatedRemainingCycles === 0, "target reached means zero estimated cycles remaining");
+  assert(reached.reason?.includes("does not establish water safety"), "NTU target must not imply potable water");
 });
 
 Deno.test("only unique, well-formed completed cycles count toward totals", () => {
