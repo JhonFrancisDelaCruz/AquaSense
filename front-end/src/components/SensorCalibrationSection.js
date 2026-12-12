@@ -8,6 +8,7 @@ import {
   captureAdcReference,
   validateSensorCalibration,
 } from '../services/sensorCalibrationMath';
+import { normalizeCalibratedNtuValue } from '../services/ntuMeasurements';
 
 function readAdc(reading) {
   const raw = reading?.raw_adc ?? reading?.turbidity_value ?? reading?.adc;
@@ -35,6 +36,7 @@ export default function SensorCalibrationSection() {
   const currentAdc = wifiApStatus === 'connected' && wifiApSensorValid
     ? readAdc(activeLatest)
     : null;
+  const currentNtu = normalizeCalibratedNtuValue(activeLatest);
   const validation = validateSensorCalibration(sensorCalibration);
   const hasBothReferences = sensorCalibration?.clear_reference_adc !== null
     && sensorCalibration?.clear_reference_adc !== undefined
@@ -51,7 +53,7 @@ export default function SensorCalibrationSection() {
       const nextValidation = validateSensorCalibration(next);
       if (nextValidation.valid) {
         await saveSensorCalibrationSettings(next);
-        setFeedback(`${sample === 'clear' ? 'Clear' : 'Cloudy'} reference saved. Your clarity percentage now uses these captured ADC samples.`);
+        setFeedback(`${sample === 'clear' ? 'Clear' : 'Cloudy'} reference saved. Your sensor reference settings have been updated.`);
       } else {
         await saveSensorCalibrationDraftSettings(next);
         setFeedback(`${sample === 'clear' ? 'Clear' : 'Cloudy'} sample saved. Capture the other sample to finish calibration.`);
@@ -84,12 +86,12 @@ export default function SensorCalibrationSection() {
   return (
     <Card title="Clarity Calibration" icon="sliders-horizontal" style={styles.card}>
       <Text style={[styles.body, { color: palette.mutedText }]}>
-        Capture the sensor reading with a cloudy sample and a clear sample. AquaSense uses these real ADC references to calculate the relative clarity percentage and estimate remaining manual filtration cycles.
+        Capture the sensor reading with a cloudy sample and a clear sample. AquaSense stores the reference samples internally for sensor calibration. Raw ADC values are not displayed.
       </Text>
       <View style={[styles.current, { backgroundColor: palette.softSurface, borderColor: palette.border }]}>
-        <Text style={[styles.label, { color: palette.mutedText }]}>CURRENT SENSOR READING</Text>
-        <Text style={[styles.value, { color: currentAdc === null ? palette.mutedText : palette.textStrong }]}>
-          {currentAdc === null ? '-- ADC' : `${currentAdc.toLocaleString()} ADC`}
+        <Text style={[styles.label, { color: palette.mutedText }]}>CURRENT TURBIDITY</Text>
+        <Text style={[styles.value, { color: currentNtu === null ? palette.mutedText : palette.textStrong }]}>
+          {currentNtu === null ? '-- NTU' : `${currentNtu.toFixed(1)} NTU`}
         </Text>
         <Text style={[styles.hint, { color: palette.mutedText }]}>
           {currentAdc !== null ? 'Live, valid reading from the ESP32 Wi-Fi connection.' : 'Connect to the ESP32 Wi-Fi access point and wait for a valid sensor reading before capturing.'}
@@ -99,21 +101,21 @@ export default function SensorCalibrationSection() {
         <View style={styles.reference}>
           <Text style={[styles.label, { color: palette.mutedText }]}>CLOUDY REFERENCE</Text>
           <Text style={[styles.referenceValue, { color: palette.textStrong }]}>
-            {sensorCalibration?.cloudy_reference_adc ?? 'Not captured'}
+            {sensorCalibration?.cloudy_reference_adc !== null && sensorCalibration?.cloudy_reference_adc !== undefined ? 'Saved' : 'Not captured'}
           </Text>
           <Button title="Capture cloudy" variant="secondary" height={38} disabled={saving || currentAdc === null} onPress={() => { void capture('cloudy'); }} />
         </View>
         <View style={styles.reference}>
           <Text style={[styles.label, { color: palette.mutedText }]}>CLEAR REFERENCE</Text>
           <Text style={[styles.referenceValue, { color: palette.textStrong }]}>
-            {sensorCalibration?.clear_reference_adc ?? 'Not captured'}
+            {sensorCalibration?.clear_reference_adc !== null && sensorCalibration?.clear_reference_adc !== undefined ? 'Saved' : 'Not captured'}
           </Text>
           <Button title="Capture clear" variant="secondary" height={38} disabled={saving || currentAdc === null} onPress={() => { void capture('clear'); }} />
         </View>
       </View>
       <Text style={[styles.hint, { color: palette.mutedText }]}>
         {validation.valid
-          ? 'Calibration saved. Higher ADC must represent clearer water for this sensor installation.'
+          ? 'Sensor reference settings saved and active.'
           : hasBothReferences
             ? validation.error
             : 'Capture both samples in the same lighting and sensor position. Use a representative cloudy sample and a genuinely clear reference sample.'}
