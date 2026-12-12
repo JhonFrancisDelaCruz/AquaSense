@@ -103,8 +103,8 @@ Preferences prefs;
 Preferences adminAuthPrefs;
 String provisionedDeviceId = AQUASENSE_DEVICE_ID;
 String provisionedDeviceSecret = AQUASENSE_DEVICE_SECRET;
-uint16_t rgbMuddyAdcThreshold = CLARITY_CLOUDY_REFERENCE_ADC;
-uint16_t rgbClearAdcThreshold = CLARITY_CLEAR_REFERENCE_ADC;
+float rgbMuddyNtuThreshold = TURBIDITY_WARNING_MAX_NTU;
+float rgbClearNtuThreshold = TURBIDITY_GOOD_MAX_NTU;
 SemaphoreHandle_t bleInputMutex = nullptr;
 WiFiClientSecure mqttTls;
 PubSubClient mqttClient(mqttTls);
@@ -395,20 +395,13 @@ void setup() {
   prefs.begin("aquasense", false);
   savedSsid = prefs.getString("ssid", "");
   savedPassword = prefs.getString("password", "");
-  rgbMuddyAdcThreshold = prefs.getUShort("rgb_muddy", CLARITY_CLOUDY_REFERENCE_ADC);
-  rgbClearAdcThreshold = prefs.getUShort("rgb_clear", CLARITY_CLEAR_REFERENCE_ADC);
-  // Migrate the old factory reference (800/1242) to the measured clear-water
-  // range for this ESP32-S3 setup. Keep other user-captured calibration pairs.
-  if (rgbClearAdcThreshold > 1100 &&
-      rgbMuddyAdcThreshold >= 600 && rgbMuddyAdcThreshold <= 900) {
-    rgbMuddyAdcThreshold = CLARITY_CLOUDY_REFERENCE_ADC;
-    rgbClearAdcThreshold = CLARITY_CLEAR_REFERENCE_ADC;
-    prefs.putUShort("rgb_muddy", rgbMuddyAdcThreshold);
-    prefs.putUShort("rgb_clear", rgbClearAdcThreshold);
-  }
-  if (rgbClearAdcThreshold < rgbMuddyAdcThreshold + 50) {
-    rgbMuddyAdcThreshold = CLARITY_CLOUDY_REFERENCE_ADC;
-    rgbClearAdcThreshold = CLARITY_CLEAR_REFERENCE_ADC;
+  rgbMuddyNtuThreshold = prefs.getFloat("rgb_muddy_ntu", TURBIDITY_WARNING_MAX_NTU);
+  rgbClearNtuThreshold = prefs.getFloat("rgb_clear_ntu", TURBIDITY_GOOD_MAX_NTU);
+  if (!std::isfinite(rgbMuddyNtuThreshold) || !std::isfinite(rgbClearNtuThreshold) ||
+      rgbClearNtuThreshold < 0.0f || rgbMuddyNtuThreshold <= rgbClearNtuThreshold ||
+      rgbMuddyNtuThreshold > AQUASENSE_NTU_MAX_VALUE) {
+    rgbMuddyNtuThreshold = TURBIDITY_WARNING_MAX_NTU;
+    rgbClearNtuThreshold = TURBIDITY_GOOD_MAX_NTU;
   }
   provisionedDeviceId = prefs.getString("device_id", AQUASENSE_DEVICE_ID);
   provisionedDeviceSecret = prefs.getString("device_secret", AQUASENSE_DEVICE_SECRET);
@@ -498,31 +491,32 @@ void startOfflineAccessPoint() {
   }
 
   offlineHttpServer.on("/api/v1/sensor/settings", HTTP_GET, []() {
-    String body = "{\"device_id\":\"" + provisionedDeviceId + "\",\"muddy_adc\":" + String(rgbMuddyAdcThreshold);
-    body += ",\"clear_adc\":" + String(rgbClearAdcThreshold);
-    body += ",\"adc_higher_is_clearer\":true}";
+    String body = "{\"device_id\":\"" + provisionedDeviceId + "\",\"muddy_ntu\":" + String(rgbMuddyNtuThreshold, 2);
+    body += ",\"clear_ntu\":" + String(rgbClearNtuThreshold, 2);
+    body += ",\"ntu_lower_is_clearer\":true}";
     sendOfflineJson(200, body);
   });
 
   offlineHttpServer.on("/api/v1/sensor/settings", HTTP_POST, []() {
-    if (!offlineHttpServer.hasArg("muddy_adc") || !offlineHttpServer.hasArg("clear_adc")) {
+    if (!offlineHttpServer.hasArg("muddy_ntu") || !offlineHttpServer.hasArg("clear_ntu")) {
       sendOfflineJson(400, "{\"error\":\"missing_thresholds\"}");
       return;
     }
-    const int muddy = offlineHttpServer.arg("muddy_adc").toInt();
-    const int clear = offlineHttpServer.arg("clear_adc").toInt();
-    if (muddy < 0 || clear > 4095 || muddy > 4095 || clear < 0 ||
-        clear - muddy < 50) {
-      sendOfflineJson(400, "{\"error\":\"invalid_thresholds\",\"message\":\"Clear threshold must be at least 50 ADC counts above muddy threshold.\"}");
+    const float muddy = offlineHttpServer.arg("muddy_ntu").toFloat();
+    const float clear = offlineHttpServer.arg("clear_ntu").toFloat();
+    if (!std::isfinite(muddy) || !std::isfinite(clear) ||
+        clear < 0.0f || muddy > AQUASENSE_NTU_MAX_VALUE ||
+        muddy <= clear) {
+      sendOfflineJson(400, "{\"error\":\"invalid_thresholds\",\"message\":\"Clear NTU must be lower than muddy NTU and both must be within the supported NTU range.\"}");
       return;
     }
-    if (!prefs.putUShort("rgb_muddy", static_cast<uint16_t>(muddy)) ||
-        !prefs.putUShort("rgb_clear", static_cast<uint16_t>(clear))) {
+    if (!prefs.putFloat("rgb_muddy_ntu", muddy) ||
+        !prefs.putFloat("rgb_clear_ntu", clear)) {
       sendOfflineJson(500, "{\"error\":\"settings_save_failed\"}");
       return;
     }
-    rgbMuddyAdcThreshold = static_cast<uint16_t>(muddy);
-    rgbClearAdcThreshold = static_cast<uint16_t>(clear);
+    rgbMuddyNtuThreshold = muddy;
+    rgbClearNtuThreshold = clear;
     sendOfflineJson(200, "{\"success\":true}");
   });
 
@@ -2651,19 +2645,19 @@ void setRgbColor(uint8_t r, uint8_t g, uint8_t b) {
 }
 
 void updateRgbStatus() {
-  if (provisioningActive || !latestValid || latestAdc < 0) {
+  if (provisioningActive || !latestValid || !std::isfinite(latestNtu) ||
+      latestNtu < 0.0f || latestNtu > AQUASENSE_NTU_MAX_VALUE) {
     setRgbColor(0, 0, 255); // Blue: standby or unavailable sensor
     return;
   }
 
-  // Higher ADC counts indicate clearer water on this SEN0189 installation.
-  // The middle band is blue because the physical LED has only three colors.
-  if (latestAdc >= rgbClearAdcThreshold) {
-    setRgbColor(0, 255, 0); // Green: clearer
-  } else if (latestAdc <= rgbMuddyAdcThreshold) {
+  // NTU is the sole input to water-quality LED decisions: lower NTU is clearer.
+  if (latestNtu <= rgbClearNtuThreshold) {
+    setRgbColor(0, 255, 0); // Green: clear
+  } else if (latestNtu >= rgbMuddyNtuThreshold) {
     setRgbColor(255, 0, 0); // Red: muddy
   } else {
-    setRgbColor(0, 0, 255); // Blue: intermediate / standby
+    setRgbColor(0, 0, 255); // Blue: intermediate
   }
 }
 
@@ -3105,7 +3099,7 @@ bool enqueueReading(const String& readingId, unsigned long epoch) {
     "\",\"reading_id\":\"" + readingId + "\",\"timestamp\":\"" + String(stamp) +
     "\",\"recorded_at\":\"" + String(stamp) +
     "\",\"valid\":true,\"mode\":\"analog\",\"ntu_value\":" + String(latestNtu, 2) +
-    ",\"water_status\":\"" + classifyWaterQuality(latestClarityPercentage) +
+    ",\"water_status\":\"" + classifyWaterQuality(latestNtu) +
     "\",\"clarity_percentage\":" + String(latestClarityPercentage, 2) + "}";
 
   char path[72];
