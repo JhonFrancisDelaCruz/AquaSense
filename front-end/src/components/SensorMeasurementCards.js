@@ -2,11 +2,15 @@ import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Icon from './Icon';
 import { getColors, useTheme } from '../constants/theme';
-import { normalizeCalibratedNtuValue } from '../services/ntuMeasurements';
+import { normalizeCalibratedNtuValue, normalizeClarityPercentage } from '../services/ntuMeasurements';
+import Badge from './Badge';
 export default function SensorMeasurementCards({ reading }) {
   const { dark } = useTheme();
   const palette = getColors(dark);
   const ntu = normalizeCalibratedNtuValue(reading);
+  const clarity = normalizeClarityPercentage(reading?.clarity_percentage);
+  const waterStatus = clarity === null ? 'Waiting' : clarity >= 80 ? 'Good' : clarity >= 50 ? 'Warning' : 'Poor';
+  const statusTone = waterStatus === 'Good' ? 'green' : waterStatus === 'Warning' ? 'yellow' : waterStatus === 'Poor' ? 'red' : 'info';
   return (
     <View style={styles.stack}>
       <View style={[styles.card, { backgroundColor: palette.card, borderColor: palette.border }]}>
@@ -24,9 +28,18 @@ export default function SensorMeasurementCards({ reading }) {
           {ntu === null ? '--' : ntu.toFixed(1)}
           <Text style={[styles.unit, { color: palette.mutedText }]}> NTU</Text>
         </Text>
+        <View style={styles.clarityRow}>
+          <View>
+            <Text style={[styles.clarityLabel, { color: palette.mutedText }]}>Water clarity</Text>
+            <Text style={[styles.clarityValue, { color: clarity === null ? palette.mutedText : palette.textStrong }]}>
+              {clarity === null ? '--' : `${clarity.toFixed(0)}%`}
+            </Text>
+          </View>
+          <Badge text={waterStatus} tone={statusTone} />
+        </View>
         <Text style={[styles.caption, { color: palette.mutedText }]}>
           {ntu === null ? 'Waiting for a valid turbidity estimate from the ESP32.'
-            : 'Estimated turbidity from the physical sensor. Calibrate with reference solutions for accurate NTU results.'}
+            : 'NTU is an estimate. Water status is based on your calibrated clarity percentage.'}
         </Text>
       </View>
     </View>
@@ -41,5 +54,8 @@ const styles = StyleSheet.create({
   title: { fontSize: 14, fontWeight: '700' },
   unit: { fontSize: 10, fontWeight: '600', letterSpacing: 0.8 },
   sensorValue: { fontSize: 30, lineHeight: 38, fontWeight: '800', marginTop: 16, fontVariant: ['tabular-nums'] },
+  clarityRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 12, paddingTop: 10, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: '#80808055' },
+  clarityLabel: { fontSize: 11 },
+  clarityValue: { fontSize: 20, fontWeight: '800', fontVariant: ['tabular-nums'] },
   caption: { fontSize: 11, lineHeight: 16, marginTop: 8 },
 });
