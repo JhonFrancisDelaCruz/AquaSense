@@ -547,11 +547,15 @@ void startOfflineAccessPoint() {
     body += ",\"raw_adc_instant\":" + String(latestRawAdc);
     body += ",\"spread\":" + String(latestSpread);
     body += ",\"valid\":" + String(latestValid ? "true" : "false");
-    const bool hasNtu = TURBIDITY_NTU_CALIBRATED && latestValid &&
-      std::isfinite(latestNtu) && latestNtu >= 0.0f && latestNtu <= AQUASENSE_NTU_MAX_VALUE;
+    const bool hasNtuEstimate = latestValid && std::isfinite(latestNtu) &&
+      latestNtu >= 0.0f && latestNtu <= AQUASENSE_NTU_MAX_VALUE;
+    const bool hasNtu = TURBIDITY_NTU_CALIBRATED && hasNtuEstimate;
     body += ",\"ntu_value\":";
     body += hasNtu ? String(latestNtu, 2) : "null";
     body += ",\"ntu_calibrated\":" + String(hasNtu ? "true" : "false");
+    body += ",\"ntu_estimate\":";
+    body += hasNtuEstimate ? String(latestNtu, 2) : "null";
+    body += ",\"ntu_estimated\":" + String(hasNtuEstimate ? "true" : "false");
     body += ",\"sensor_voltage\":";
     body += std::isfinite(latestSensorV) ? String(latestSensorV, 3) : "null";
     body += ",\"clarity_percentage\":";
@@ -2905,15 +2909,16 @@ void updateOLED() {
 
   display.setTextSize(1);
   display.setCursor(0, 12);
-  display.print("Turbidity");
-
-  display.setCursor(96, 12);
-  display.print("ADC");
+  display.print("Estimated turbidity");
 
   display.setTextSize(3);
-  display.setCursor(0, 22);
-  if (latestValid && latestAdc >= 0 && latestAdc <= 4095) {
-    display.printf("%d", latestAdc);
+  display.setCursor(0, 23);
+  if (latestValid && std::isfinite(latestNtu) &&
+      latestNtu >= 0.0f && latestNtu <= AQUASENSE_NTU_MAX_VALUE) {
+    display.printf("%.0f", latestNtu);
+    display.setTextSize(1);
+    display.setCursor(83, 36);
+    display.print("NTU");
   } else {
     display.print("--");
   }
@@ -2925,7 +2930,7 @@ void updateOLED() {
   } else if (!strcmp(latestStatusStr, "STABILIZING")) {
     display.print("STABILIZING");
   } else {
-    display.print("Clarity: waiting");
+    display.print("Sensor: waiting");
   }
 
   const char* cycleLabel = localCycleActive ? "ACTIVE" :
