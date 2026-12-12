@@ -5,6 +5,20 @@ begin;
 alter table public.filtration_cycles
   add column if not exists measurement_unit text not null default 'ntu';
 
+do $
+begin
+  if not exists (
+    select 1 from pg_constraint
+    where conname = 'filtration_cycles_measurement_unit_check'
+      and conrelid = 'public.filtration_cycles'::regclass
+  ) then
+    alter table public.filtration_cycles
+      add constraint filtration_cycles_measurement_unit_check
+      check (measurement_unit = 'ntu');
+  end if;
+end
+$;
+
 update public.filtration_cycles
 set initial_turbidity = null,
     final_turbidity = null,
