@@ -92,18 +92,17 @@ Deno.serve(async (req) => {
 
     // Read sensor values
     const readingId = data.reading_id;
-    const turbidityValue = Number(
-      data.turbidity_value ?? data.raw_adc ?? data.turbidity
-    );
+    const ntuValue = Number(data.ntu_value);
+    const readingId = data.reading_id;
     const waterStatus = data.water_status;
 
     // Validate sensor values
     if (
       typeof readingId !== "string" ||
       !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(readingId) ||
-      !Number.isInteger(turbidityValue) ||
-      turbidityValue < 0 ||
-      turbidityValue > 4095 ||
+      !Number.isFinite(ntuValue) ||
+      ntuValue < 0 ||
+      ntuValue > 3000 ||
       typeof waterStatus !== "string" ||
       !["Good", "Warning", "Poor", "Uncalibrated"].includes(waterStatus)
     ) {
@@ -115,13 +114,14 @@ Deno.serve(async (req) => {
       .from("sensor_readings")
       .upsert(
         {
-          reading_id: readingId,
+          device_reading_id: readingId,
           device_id: deviceId,
-          turbidity_value: turbidityValue,
+          data_source: 'physical_sensor',
+          ntu_value: ntuValue,
           water_status: waterStatus,
         },
         {
-          onConflict: "reading_id",
+          onConflict: 'device_id,device_reading_id',
           ignoreDuplicates: true,
         }
       );
