@@ -20,6 +20,13 @@
         "android.permission.CHANGE_WIFI_STATE",
         "android.permission.NEARBY_WIFI_DEVICES",
         "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.CHANGE_NETWORK_STATE",
+        "android.permission.INTERNET",
+        "android.permission.ACCESS_NETWORK_STATE",
+        "android.permission.ACCESS_WIFI_STATE",
+        "android.permission.CHANGE_WIFI_STATE",
+        "android.permission.NEARBY_WIFI_DEVICES",
+        "android.permission.ACCESS_FINE_LOCATION",
         "android.permission.CHANGE_NETWORK_STATE"
       ],
       "adaptiveIcon": {
@@ -74,8 +81,12 @@
     },
     "updates": {
       "enabled": false,
-      "checkAutomatically": "NEVER"
+      "checkAutomatically": "NEVER",
+      "url": "https://u.expo.dev/a3ab8959-7acb-4188-866e-2617a6679556"
     },
-    "icon": "./assets/icon.png"
+    "icon": "./assets/icon.png",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    }
   }
 }
