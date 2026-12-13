@@ -184,6 +184,7 @@ export function AquasenseProvider({ children }) {
         device_reading_id: readingId,
         device_id: deviceId,
         ntu_value: ntuValue,
+        ...(Number.isInteger(Number(reading?.raw_adc)) && Number(reading.raw_adc) >= 0 && Number(reading.raw_adc) <= 4095 ? { raw_adc: Number(reading.raw_adc) } : {}),
         clarity_percentage: normalizeClarityPercentage(reading?.clarity_percentage),
         water_status: waterStatus,
         created_at: createdAt,
