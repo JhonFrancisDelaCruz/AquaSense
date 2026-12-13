@@ -62,7 +62,7 @@ const limitations = [
   'The system monitors turbidity and does not measure every water quality parameter.',
   'Turbidity readings do not independently determine drinking-water safety.',
   'Sensor calibration is necessary for meaningful measurements.',
-  'Filtration cycles are manually started and completed.',
+  'Filtration cycle estimates require enough saved, completed-cycle NTU measurements.',
 ];
 
 function initialsFor(name) {
@@ -208,7 +208,7 @@ export default function AboutScreen({ onBack }) {
         </Card>
       </Section>
 
-      <Section kicker="TEAM" title="Researchers & Developer" palette={palette}>
+      <Section kicker="TEAM" title="Project Team" palette={palette}>
         <View style={styles.people}>
           <PersonCard
             name="Jhon Francis P. Dela Cruz"
