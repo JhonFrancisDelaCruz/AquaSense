@@ -1,10 +1,12 @@
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
-import Icon from './Icon';
+import { Image, StyleSheet, Text, View } from 'react-native';
+
 import Badge from './Badge';
 import { getColors, useTheme } from '../constants/theme';
 import { normalizeCalibratedNtuValue, normalizeClarityPercentage } from '../services/ntuMeasurements';
 import { useAquasense } from '../services/useAquasense';
+
+const LOGO_SOURCE = require('../../assets/logo.png');
 
 export default function SensorMeasurementCards({ reading }) {
   const { dark } = useTheme();
@@ -42,7 +44,7 @@ export default function SensorMeasurementCards({ reading }) {
       <View style={[styles.card, { backgroundColor: palette.card, borderColor: palette.border }]}>
         <View style={styles.heading}>
           <View style={[styles.iconWrap, { backgroundColor: palette.softSurface }]}>
-            <Icon name="droplet" size={19} color={palette.primary} strokeWidth={1.9} />
+            <Image source={LOGO_SOURCE} style={styles.logoImage} resizeMode="contain" />
           </View>
           <View style={styles.headingCopy}>
             <Text style={[styles.title, { color: palette.textStrong }]}>Water Turbidity</Text>
@@ -116,6 +118,7 @@ const styles = StyleSheet.create({
   card: { borderWidth: 1, borderRadius: 16, padding: 16 },
   heading: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   iconWrap: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center', borderRadius: 11 },
+  logoImage: { width: 30, height: 30 },
   headingCopy: { flex: 1, gap: 2 },
   title: { fontSize: 15, fontWeight: '700' },
   unit: { fontSize: 9, fontWeight: '700', letterSpacing: 0.9 },
