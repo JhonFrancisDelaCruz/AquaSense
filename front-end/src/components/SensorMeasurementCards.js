@@ -3,7 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import Icon from './Icon';
 import Badge from './Badge';
 import { getColors, useTheme } from '../constants/theme';
-import { normalizeCalibratedNtuValue } from '../services/ntuMeasurements';
+import { normalizeCalibratedNtuValue, normalizeClarityPercentage } from '../services/ntuMeasurements';
 import { useAquasense } from '../services/useAquasense';
 
 export default function SensorMeasurementCards({ reading }) {
@@ -14,10 +14,8 @@ export default function SensorMeasurementCards({ reading }) {
   const muddyLimit = Number.isFinite(sensorSettings?.muddyNtu) ? sensorSettings.muddyNtu : 500;
 
   const ntu = normalizeCalibratedNtuValue(reading);
-  // Water cleanliness percentage clamped to 1-100% whenever a valid NTU reading exists.
-  const cleanliness = ntu === null
-    ? null
-    : Math.max(1, Math.min(100, Math.round((1 - ntu / 3000) * 100)));
+  // Display only the clarity percentage calculated and returned by the ESP32.
+  const cleanliness = normalizeClarityPercentage(reading?.clarity_percentage);
   const waterStatus = ntu === null
     ? 'Waiting'
     : ntu <= clearLimit
@@ -67,23 +65,23 @@ export default function SensorMeasurementCards({ reading }) {
         <View style={[styles.claritySection, { borderTopColor: palette.border }]}>
           <View style={styles.clarityRow}>
             <View>
-              <Text style={[styles.clarityLabel, { color: palette.mutedText }]}>Water Cleanliness</Text>
+              <Text style={[styles.clarityLabel, { color: palette.mutedText }]}>Water Clarity</Text>
               <Text style={[styles.clarityHint, { color: palette.mutedText }]}>
-                1% (murky) to 100% (clean)
+                ESP32 sensor-provided percentage
               </Text>
             </View>
             <Text
-              accessibilityLabel={cleanliness === null ? 'Water cleanliness unavailable' : `Water cleanliness ${cleanliness} percent`}
+              accessibilityLabel={cleanliness === null ? 'Water clarity unavailable' : `Water clarity ${cleanliness} percent`}
               style={[styles.clarityValue, { color: cleanliness === null ? palette.mutedText : barColor }]}
             >
-              {cleanliness === null ? '--%' : `${cleanliness}%`}
+              {cleanliness === null ? 'Unavailable' : `${cleanliness.toFixed(1)}%`}
             </Text>
           </View>
 
           <View
             accessibilityRole="progressbar"
-            accessibilityLabel="Water cleanliness progress"
-            accessibilityValue={{ min: 1, max: 100, now: cleanliness ?? 1 }}
+            accessibilityLabel="Water clarity progress"
+            accessibilityValue={{ min: 0, max: 100, now: cleanliness ?? 0 }}
             style={[styles.progressTrack, { backgroundColor: palette.softSurface, borderColor: palette.border }]}
           >
             <View
@@ -98,7 +96,7 @@ export default function SensorMeasurementCards({ reading }) {
           </View>
 
           <View style={styles.scaleRow}>
-            <Text style={[styles.scaleText, { color: palette.mutedText }]}>1%</Text>
+            <Text style={[styles.scaleText, { color: palette.mutedText }]}>0%</Text>
             <Text style={[styles.scaleText, { color: palette.mutedText }]}>50%</Text>
             <Text style={[styles.scaleText, { color: palette.mutedText }]}>100%</Text>
           </View>
@@ -108,6 +106,7 @@ export default function SensorMeasurementCards({ reading }) {
           {ntu === null
             ? 'Waiting for a valid NTU reading from the ESP32.'
             : `Clear ≤ ${clearLimit} NTU · Warning ≤ ${muddyLimit} NTU`}
+          {cleanliness === null ? ' · Clarity percentage unavailable from ESP32.' : ''}
         </Text>
       </View>
     </View>

@@ -4,7 +4,7 @@ import TurbidityChart from '../components/TurbidityChart';
 import { useSafeTopInset } from '../components/Header';
 import { getColors, useTheme } from '../constants/theme';
 import { useAquasense } from '../services/useAquasense';
-import { normalizeCalibratedNtuValue } from '../services/ntuMeasurements';
+import { normalizeCalibratedNtuValue, normalizeClarityPercentage } from '../services/ntuMeasurements';
 
 const RANGES = [
   { key: 'today', label: 'Today', days: 1 },
@@ -55,6 +55,15 @@ export default function HistoryScreen() {
       const ntu = normalizeCalibratedNtuValue(reading);
       if (ntu === null) return null;
       return { id: reading.device_reading_id || reading.id, timestamp: reading.created_at, value: ntu };
+    })
+    .filter(Boolean)
+    .reverse(), [readings]);
+
+  const clarityChartData = useMemo(() => readings
+    .map((reading) => {
+      const clarity = normalizeClarityPercentage(reading.clarity_percentage);
+      if (clarity === null) return null;
+      return { id: reading.device_reading_id || reading.id, timestamp: reading.created_at, value: clarity };
     })
     .filter(Boolean)
     .reverse(), [readings]);
@@ -144,6 +153,16 @@ export default function HistoryScreen() {
       </View>
 
       <View style={[styles.card, { backgroundColor: palette.card, borderColor: palette.border }]}>
+        <Text style={[styles.cardTitle, { color: palette.textStrong }]}>Water Clarity Trend</Text>
+        <Text style={[styles.caption, { color: palette.mutedText }]}>Clarity percentage received from the ESP32</Text>
+        {clarityChartData.length ? (
+          <TurbidityChart data={clarityChartData} unit="%" minValue={0} maxValue={100} />
+        ) : (
+          <Text style={[styles.empty, { color: palette.mutedText }]}>No valid clarity percentages in this period.</Text>
+        )}
+      </View>
+
+      <View style={[styles.card, { backgroundColor: palette.card, borderColor: palette.border }]}>
         <Text style={[styles.cardTitle, { color: palette.textStrong }]}>Recent Readings</Text>
         {readings.slice(0, 50).map((reading) => (
           <View key={String(reading.device_reading_id || reading.id)} style={[styles.readingRow, { borderTopColor: palette.border }]}>
@@ -151,7 +170,7 @@ export default function HistoryScreen() {
               <Text style={[styles.readingDate, { color: palette.textStrong }]}>
                 {new Date(reading.created_at).toLocaleString()}
               </Text>
-              <Text style={[styles.caption, { color: palette.mutedText }]}>{reading.water_status || 'Uncalibrated'}</Text>
+              <Text style={[styles.caption, { color: palette.mutedText }]}>{reading.water_status || 'Uncalibrated'} · Clarity: {normalizeClarityPercentage(reading.clarity_percentage) === null ? 'Unavailable' : `${normalizeClarityPercentage(reading.clarity_percentage).toFixed(1)}%`}</Text>
             </View>
             <View style={styles.readingActions}><Text style={[styles.readingValue, { color: palette.textStrong }]}>{displayValue(reading)}</Text><Pressable onPress={() => deleteOneReading(reading)} accessibilityRole='button' accessibilityLabel='Delete this reading' style={[styles.deleteOne, { borderColor: palette.danger }]}><Text style={[styles.deleteOneText, { color: palette.danger }]}>Delete</Text></Pressable></View>
           </View>

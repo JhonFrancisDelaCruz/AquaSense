@@ -2,6 +2,7 @@ import {
   formatNtuValue,
   getTurbidityProgressWidth,
   normalizeCalibratedNtuValue,
+  normalizeClarityPercentage,
   normalizeNtuValue,
 } from './ntuMeasurements.js';
 
@@ -39,4 +40,19 @@ Deno.test('measurement bar uses the received NTU value and measured responsive w
     }
   }
   assert(getTurbidityProgressWidth(320, null) === 0, 'missing NTU must not fill the bar');
+});
+
+
+Deno.test('uses only the ESP32-provided clarity percentage', () => {
+  assert(normalizeClarityPercentage(0) === 0, 'zero percent is valid');
+  assert(normalizeClarityPercentage('93.2') === 93.2, 'numeric sensor percentage is preserved');
+  assert(normalizeClarityPercentage(100) === 100, '100 percent is valid');
+  assert(normalizeClarityPercentage(null) === null, 'null clarity remains unavailable');
+  for (const value of [undefined, '', 'invalid', -0.1, 100.1, Infinity]) {
+    assert(normalizeClarityPercentage(value) === null, `${String(value)} must be unavailable`);
+  }
+  assert(
+    normalizeClarityPercentage({ clarity_percentage: 93.2 } as unknown) === null,
+    'the validator accepts a value, not a reading object',
+  );
 });
