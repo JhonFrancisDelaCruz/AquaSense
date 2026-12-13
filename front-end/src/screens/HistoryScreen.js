@@ -4,7 +4,7 @@ import TurbidityChart from '../components/TurbidityChart';
 import { useSafeTopInset } from '../components/Header';
 import { getColors, useTheme } from '../constants/theme';
 import { useAquasense } from '../services/useAquasense';
-import { normalizeCalibratedNtuValue } from '../services/ntuMeasurements';
+import { normalizeCalibratedNtuValue, normalizeClarityPercentage } from '../services/ntuMeasurements';
 
 const RANGES = [
   { key: 'today', label: 'Today', days: 1 },
@@ -151,7 +151,7 @@ export default function HistoryScreen() {
               <Text style={[styles.readingDate, { color: palette.textStrong }]}>
                 {new Date(reading.created_at).toLocaleString()}
               </Text>
-              <Text style={[styles.caption, { color: palette.mutedText }]}>{reading.water_status || 'Uncalibrated'}</Text>
+              <Text style={[styles.caption, { color: palette.mutedText }]}>{reading.water_status || 'Uncalibrated'} · Clarity: {normalizeClarityPercentage(reading.clarity_percentage) === null ? 'Unavailable' : `${normalizeClarityPercentage(reading.clarity_percentage).toFixed(1)}%`}</Text>
             </View>
             <View style={styles.readingActions}><Text style={[styles.readingValue, { color: palette.textStrong }]}>{displayValue(reading)}</Text><Pressable onPress={() => deleteOneReading(reading)} accessibilityRole='button' accessibilityLabel='Delete this reading' style={[styles.deleteOne, { borderColor: palette.danger }]}><Text style={[styles.deleteOneText, { color: palette.danger }]}>Delete</Text></Pressable></View>
           </View>
