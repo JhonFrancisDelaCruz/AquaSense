@@ -60,6 +60,15 @@ export default function HistoryScreen() {
     .reverse(), [readings]);
 
 
+  const clarityChartData = useMemo(() => readings
+    .map((reading) => {
+      const clarity = normalizeClarityPercentage(reading?.clarity_percentage);
+      if (clarity === null) return null;
+      return { id: reading.device_reading_id || reading.id, timestamp: reading.created_at, value: clarity };
+    })
+    .filter(Boolean)
+    .reverse(), [readings]);
+
   const readingGroups = useMemo(() => {
     const groups = new Map();
     readings.forEach((reading) => {
@@ -160,6 +169,16 @@ export default function HistoryScreen() {
           <TurbidityChart data={chartData} unit="NTU" minValue={0} maxValue={3000} />
         ) : (
           <Text style={[styles.empty, { color: palette.mutedText }]}>No NTU readings in this period.</Text>
+        )}
+      </View>
+
+      <View style={[styles.card, { backgroundColor: palette.card, borderColor: palette.border }]}>
+        <Text style={[styles.cardTitle, { color: palette.textStrong }]}>Water Clarity Trend</Text>
+        <Text style={[styles.caption, { color: palette.mutedText }]}>ESP32-reported clarity in percent</Text>
+        {clarityChartData.length ? (
+          <TurbidityChart data={clarityChartData} unit="%" minValue={0} maxValue={100} />
+        ) : (
+          <Text style={[styles.empty, { color: palette.mutedText }]}>No clarity readings in this period.</Text>
         )}
       </View>
 
