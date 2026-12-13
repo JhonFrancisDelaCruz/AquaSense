@@ -8,6 +8,7 @@ import {
 import { selectRepresentativeSensorReadings } from './sensorReadings';
 import {
   normalizeCalibratedNtuValue,
+  normalizeClarityPercentage,
   normalizeNtuValue,
 } from './ntuMeasurements';
 
@@ -121,14 +122,17 @@ export async function getOfflineReadings(deviceId) {
     const sanitized = rows.flatMap((row) => {
       const ntuValue = normalizeNtuValue(row.ntu_value);
       if (ntuValue === null) return [];
-      const safeRow = { ...row, ntu_value: ntuValue };
+      const safeRow = {
+        ...row,
+        ntu_value: ntuValue,
+        clarity_percentage: normalizeClarityPercentage(row.clarity_percentage),
+      };
       delete safeRow.raw_adc;
       delete safeRow.turbidity_value;
       delete safeRow.sensor_voltage;
       delete safeRow.ntu_calibrated;
       delete safeRow.ntu_estimate;
       delete safeRow.ntu_estimated;
-      delete safeRow.clarity_percentage;
       return [safeRow];
     });
     if (JSON.stringify(sanitized) !== JSON.stringify(rows)) {
@@ -166,6 +170,7 @@ export async function saveOfflineReading(reading) {
     throw new Error('Offline reading must have a valid device_reading_id UUID.');
   }
   const ntuValue = normalizeNtuValue(reading.ntu_value);
+  const clarityPercentage = normalizeClarityPercentage(reading.clarity_percentage);
   const waterStatus = reading.water_status || 'Uncalibrated';
   if (ntuValue === null
       || !WATER_STATUSES.has(waterStatus)
@@ -181,7 +186,9 @@ export async function saveOfflineReading(reading) {
     );
     if (existingIndex >= 0) {
       const existing = current[existingIndex];
-      if (normalizeNtuValue(existing.ntu_value) !== null) return current;
+      if (normalizeNtuValue(existing.ntu_value) !== null
+          && (clarityPercentage === null
+            || normalizeClarityPercentage(existing.clarity_percentage) === clarityPercentage)) return current;
       const restored = current.map((item, index) => (
         index === existingIndex
           ? {
@@ -189,6 +196,7 @@ export async function saveOfflineReading(reading) {
               device_reading_id: reading.device_reading_id,
               device_id: deviceId,
               ntu_value: ntuValue,
+              clarity_percentage: clarityPercentage ?? normalizeClarityPercentage(item.clarity_percentage),
               water_status: waterStatus,
               created_at: reading.created_at,
               data_source: 'physical_sensor',
@@ -207,6 +215,7 @@ export async function saveOfflineReading(reading) {
       device_reading_id: reading.device_reading_id,
       device_id: deviceId,
       ntu_value: ntuValue,
+      clarity_percentage: clarityPercentage,
       water_status: waterStatus,
       created_at: reading.created_at,
       data_source: 'physical_sensor',
