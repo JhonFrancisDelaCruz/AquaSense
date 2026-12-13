@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import Badge from '../components/Badge';
 import Button from '../components/Button';
 import Icon from '../components/Icon';
 import SensorCalibrationSection from '../components/SensorCalibrationSection';
@@ -11,8 +12,8 @@ import { useDevice } from '../services/deviceContext';
 function SettingsGroup({ title, subtitle, palette }) {
   return (
     <View style={styles.groupHeading}>
-      <Text style={[styles.groupTitle, { color: palette.mutedText }]}>{title}</Text>
-      <Text style={[styles.groupSubtitle, { color: palette.mutedText }]}>{subtitle}</Text>
+      <Text style={[styles.groupTitle, { color: palette.primary }]}>{title}</Text>
+      {subtitle ? <Text style={[styles.groupSubtitle, { color: palette.mutedText }]}>{subtitle}</Text> : null}
     </View>
   );
 }
@@ -44,9 +45,11 @@ export default function SettingsScreen({ onOpenAbout }) {
     }
   };
 
-  const connectionText = wifiApStatus === 'connected'
+  const isConnected = wifiApStatus === 'connected';
+  const isConnecting = wifiApStatus === 'connecting' || connecting;
+  const connectionText = isConnected
     ? 'Connected'
-    : wifiApStatus === 'connecting' || connecting
+    : isConnecting
       ? 'Connecting'
       : wifiApStatus === 'error'
         ? 'Disconnected'
@@ -61,31 +64,39 @@ export default function SettingsScreen({ onOpenAbout }) {
       <View style={styles.header}>
         <Text style={[styles.brandKicker, { color: palette.primary }]}>AQUASENSE</Text>
         <Text style={[styles.title, { color: palette.textStrong }]}>Settings</Text>
-        <Text style={[styles.subtitle, { color: palette.mutedText }]}>Manage your device, sensor, and app experience.</Text>
+        <Text style={[styles.subtitle, { color: palette.mutedText }]}>
+          Manage your ESP32 Wi-Fi connection, RGB LED thresholds, and app appearance.
+        </Text>
       </View>
 
-      <SettingsGroup title="DEVICE" subtitle="Connection and device access" palette={palette} />
+      <SettingsGroup
+        title="ESP32 CONNECTION"
+        subtitle="Direct offline Wi-Fi Access Point"
+        palette={palette}
+      />
       <View style={[styles.card, { backgroundColor: palette.card, borderColor: palette.border }]}>
         <View style={styles.row}>
           <View style={[styles.iconWrap, { backgroundColor: palette.softSurface }]}>
             <Icon name="wifi" size={19} color={palette.primary} />
           </View>
           <View style={styles.flex}>
-            <Text style={[styles.cardTitle, { color: palette.textStrong }]}>ESP32 Connection</Text>
+            <Text style={[styles.cardTitle, { color: palette.textStrong }]}>
+              {activeDevice?.device_name || 'AquaSense-ESP32'}
+            </Text>
             <Text style={[styles.description, { color: palette.mutedText }]}>
-              {activeDevice?.device_name || 'AquaSense ESP32'} · {connectionText}
+              SSID: AquaSense-ESP32 · IP: 192.168.4.1
             </Text>
           </View>
-          <View style={[styles.dot, { backgroundColor: wifiApStatus === 'connected' ? palette.success : palette.danger }]} />
+          <Badge
+            text={connectionText}
+            tone={isConnected ? 'green' : isConnecting ? 'yellow' : 'info'}
+          />
         </View>
-        <Text style={[styles.description, { color: palette.mutedText, marginTop: 10 }]}>
-          Connect directly to Wi-Fi SSID AquaSense-ESP32 (192.168.4.1). No router or internet is needed.
-        </Text>
         <Button
-          title={connecting ? 'Connecting…' : activeDevice ? 'Reconnect' : 'Connect to ESP32'}
+          title={isConnecting ? 'Connecting…' : activeDevice ? 'Reconnect' : 'Connect to ESP32'}
           icon="wifi"
-          loading={connecting}
-          disabled={connecting}
+          loading={isConnecting}
+          disabled={isConnecting}
           onPress={() => { void reconnect(); }}
           style={styles.action}
         />
@@ -96,18 +107,30 @@ export default function SettingsScreen({ onOpenAbout }) {
         ) : null}
       </View>
 
-      <SettingsGroup title="SENSOR" subtitle="Calibration and physical LED behavior" palette={palette} />
-      <SensorCalibrationSection />
+      <SettingsGroup
+        title="SENSOR & RGB LIGHTS"
+        subtitle="Set NTU thresholds for Green, Blue, and Red ESP32 LEDs"
+        palette={palette}
+      />
+      <View style={styles.sectionWrap}>
+        <SensorCalibrationSection />
+      </View>
 
-      <SettingsGroup title="APP PREFERENCES" subtitle="Personalize the AquaSense experience" palette={palette} />
+      <SettingsGroup
+        title="APPEARANCE"
+        subtitle="Choose how AquaSense looks on your phone"
+        palette={palette}
+      />
       <View style={[styles.card, { backgroundColor: palette.card, borderColor: palette.border }]}>
         <View style={styles.row}>
           <View style={[styles.iconWrap, { backgroundColor: palette.softSurface }]}>
             <Icon name="sliders" size={19} color={palette.primary} />
           </View>
           <View style={styles.flex}>
-            <Text style={[styles.cardTitle, { color: palette.textStrong }]}>Appearance</Text>
-            <Text style={[styles.description, { color: palette.mutedText }]}>Choose how the app looks on your device.</Text>
+            <Text style={[styles.cardTitle, { color: palette.textStrong }]}>Theme Mode</Text>
+            <Text style={[styles.description, { color: palette.mutedText }]}>
+              Switch between System, Light, and Dark themes.
+            </Text>
           </View>
         </View>
         <View style={styles.themeRow}>
@@ -133,6 +156,7 @@ export default function SettingsScreen({ onOpenAbout }) {
         </View>
       </View>
 
+      <SettingsGroup title="ABOUT" subtitle="Research info and app version" palette={palette} />
       <Pressable
         onPress={onOpenAbout}
         accessibilityRole="button"
@@ -140,11 +164,13 @@ export default function SettingsScreen({ onOpenAbout }) {
         style={[styles.aboutRow, { backgroundColor: palette.card, borderColor: palette.border }]}
       >
         <View style={[styles.iconWrap, { backgroundColor: palette.softSurface }]}>
-          <Icon name="droplets" size={19} color={palette.primary} />
+          <Icon name="info" size={19} color={palette.primary} />
         </View>
         <View style={[styles.flex, { marginLeft: 12 }]}>
           <Text style={[styles.cardTitle, { color: palette.textStrong }]}>About AquaSense</Text>
-          <Text style={[styles.description, { color: palette.mutedText }]}>Research project, system details, and app version.</Text>
+          <Text style={[styles.description, { color: palette.mutedText }]}>
+            Research objectives, hardware details, team, and version.
+          </Text>
         </View>
         <Icon name="chevronRight" size={19} color={palette.mutedText} />
       </Pressable>
@@ -155,24 +181,24 @@ export default function SettingsScreen({ onOpenAbout }) {
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   content: { paddingBottom: 124 },
-  header: { marginHorizontal: 14, marginBottom: 18 },
+  header: { marginHorizontal: 14, marginBottom: 12 },
   brandKicker: { fontSize: 9, lineHeight: 13, fontWeight: '800', letterSpacing: 1.5, marginBottom: 3 },
   title: { fontSize: 24, lineHeight: 30, fontWeight: '800', letterSpacing: -0.35 },
   subtitle: { fontSize: 13, lineHeight: 19, marginTop: 5 },
-  groupHeading: { marginHorizontal: 18, marginTop: 10, marginBottom: 1, gap: 3 },
+  groupHeading: { marginHorizontal: 16, marginTop: 18, marginBottom: 6, gap: 2 },
   groupTitle: { fontSize: 10, lineHeight: 14, fontWeight: '800', letterSpacing: 1.25 },
   groupSubtitle: { fontSize: 11, lineHeight: 16 },
-  card: { marginHorizontal: 14, marginTop: 9, padding: 17, borderRadius: 20, borderWidth: 1 },
+  sectionWrap: { marginHorizontal: 14 },
+  card: { marginHorizontal: 14, padding: 16, borderRadius: 18, borderWidth: 1 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 11 },
-  iconWrap: { width: 44, height: 44, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
+  iconWrap: { width: 42, height: 42, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   flex: { flex: 1 },
   cardTitle: { fontSize: 15, lineHeight: 21, fontWeight: '700' },
-  description: { fontSize: 12, lineHeight: 18, marginTop: 4 },
-  dot: { width: 9, height: 9, borderRadius: 5 },
-  action: { marginTop: 13 },
+  description: { fontSize: 12, lineHeight: 17, marginTop: 2 },
+  action: { marginTop: 14 },
   error: { fontSize: 11, marginTop: 9, lineHeight: 16 },
-  themeRow: { flexDirection: 'row', gap: 9, marginTop: 15 },
-  themeOption: { flex: 1, minHeight: 46, paddingVertical: 12, alignItems: 'center', justifyContent: 'center', borderRadius: 13, borderWidth: 1 },
+  themeRow: { flexDirection: 'row', gap: 9, marginTop: 14 },
+  themeOption: { flex: 1, minHeight: 44, paddingVertical: 11, alignItems: 'center', justifyContent: 'center', borderRadius: 12, borderWidth: 1 },
   themeText: { fontSize: 13, fontWeight: '700' },
-  aboutRow: { marginHorizontal: 14, marginTop: 9, marginBottom: 18, padding: 16, minHeight: 78, borderRadius: 20, borderWidth: 1, flexDirection: 'row', alignItems: 'center' },
+  aboutRow: { marginHorizontal: 14, marginBottom: 18, padding: 16, minHeight: 74, borderRadius: 18, borderWidth: 1, flexDirection: 'row', alignItems: 'center' },
 });

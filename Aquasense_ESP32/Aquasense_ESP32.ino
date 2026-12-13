@@ -238,7 +238,7 @@ void handleProvisioningSerial() {
           Serial.println("CALIBRATION_FAIL|SAVE");
         } else {
           cleanWaterReferenceVolts = latestFilteredSensorV;
-          Serial.printf("CALIBRATION_OK|clear_water_v=%.3fV|baseline=0.00_NTU\n", cleanWaterReferenceVolts);
+          Serial.println("CALIBRATION_OK|baseline=0.00_NTU");
         }
       } else if (provisioningSerialBuffer.startsWith("PROVISION|")) {
         const String payload = provisioningSerialBuffer.substring(10);
@@ -2129,7 +2129,6 @@ void readTurbiditySensor() {
 }
 
 void filterSensorReadings() {
-  const char* filterResponse = "blocked";
   // Validate and filter only millivolt samples used to calculate sensor voltage.
   int railSampleCount = 0;
   for (int i = 0; i < NUM_SAMPLES; i++) {
@@ -2209,11 +2208,9 @@ void filterSensorReadings() {
     const float previousFilteredSensorV = latestFilteredSensorV;
     if (nextStableWindowCount == 1) {
       latestFilteredSensorV = latestMedianSensorV;
-      filterResponse = "reset";
     } else {
       latestFilteredSensorV = updateSensorVoltageEma(
         latestFilteredSensorV, latestMedianSensorV, TURBIDITY_EMA_ALPHA);
-      filterResponse = "ema";
     }
     latestEmaStepV = std::isfinite(previousFilteredSensorV)
       ? latestFilteredSensorV - previousFilteredSensorV
@@ -2244,23 +2241,11 @@ void filterSensorReadings() {
     latestClarityPercentage = NAN;
     if (latestValid) latestStatusStr = "Uncalibrated";
   }
-  const char* calculationStatus = isValidCleanWaterVoltage(cleanWaterReferenceVolts)
-    ? "ready" : "reference_invalid";
-  const char* stabilityStatus = latestValid
-    ? "stable"
-    : (!strcmp(invalidWhy, "STABILIZING") ? "STABILIZING" :
-       !strcmp(invalidWhy, "Unstable") ? "unstable" : "invalid");
-  Serial.printf(
-    "[SENSOR] ntu=%s%.2f sensor_v=%.3fV clear_ref=%.3fV valid=%s status=%s stability=%s filter=%s calculation=%s\n",
-    latestValid && std::isfinite(latestNtu) ? "" : "unavailable ",
-    latestValid && std::isfinite(latestNtu) ? latestNtu : 0.0f,
-    latestValid && std::isfinite(latestFilteredSensorV) ? latestFilteredSensorV : -1.0f,
-    cleanWaterReferenceVolts,
-    latestValid ? "yes" : "no",
-    latestStatusStr,
-    stabilityStatus,
-    filterResponse,
-    calculationStatus);
+  if (latestValid && std::isfinite(latestNtu)) {
+    Serial.printf("[SENSOR] ntu=%.2f status=%s\n", latestNtu, latestStatusStr);
+  } else {
+    Serial.printf("[SENSOR] ntu=-- status=%s\n", latestStatusStr);
+  }
 }
 
 // ===================== CLASSIFICATION =====================
