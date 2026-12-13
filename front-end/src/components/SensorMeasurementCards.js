@@ -3,7 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import Icon from './Icon';
 import Badge from './Badge';
 import { getColors, useTheme } from '../constants/theme';
-import { normalizeCalibratedNtuValue } from '../services/ntuMeasurements';
+import { normalizeCalibratedNtuValue, normalizeClarityPercentage } from '../services/ntuMeasurements';
 import { useAquasense } from '../services/useAquasense';
 
 export default function SensorMeasurementCards({ reading }) {
@@ -14,10 +14,7 @@ export default function SensorMeasurementCards({ reading }) {
   const muddyLimit = Number.isFinite(sensorSettings?.muddyNtu) ? sensorSettings.muddyNtu : 500;
 
   const ntu = normalizeCalibratedNtuValue(reading);
-  // Water cleanliness percentage clamped to 1-100% whenever a valid NTU reading exists.
-  const cleanliness = ntu === null
-    ? null
-    : Math.max(1, Math.min(100, Math.round((1 - ntu / 3000) * 100)));
+  const cleanliness = normalizeClarityPercentage(reading?.clarity_percentage);
   const waterStatus = ntu === null
     ? 'Waiting'
     : ntu <= clearLimit
@@ -69,21 +66,21 @@ export default function SensorMeasurementCards({ reading }) {
             <View>
               <Text style={[styles.clarityLabel, { color: palette.mutedText }]}>Water Cleanliness</Text>
               <Text style={[styles.clarityHint, { color: palette.mutedText }]}>
-                1% (murky) to 100% (clean)
+                ESP32-reported water clarity
               </Text>
             </View>
             <Text
               accessibilityLabel={cleanliness === null ? 'Water cleanliness unavailable' : `Water cleanliness ${cleanliness} percent`}
               style={[styles.clarityValue, { color: cleanliness === null ? palette.mutedText : barColor }]}
             >
-              {cleanliness === null ? '--%' : `${cleanliness}%`}
+              {cleanliness === null ? 'Unavailable' : `${cleanliness.toFixed(1)}%`}
             </Text>
           </View>
 
           <View
             accessibilityRole="progressbar"
             accessibilityLabel="Water cleanliness progress"
-            accessibilityValue={{ min: 1, max: 100, now: cleanliness ?? 1 }}
+            accessibilityValue={cleanliness === null ? undefined : { min: 0, max: 100, now: cleanliness }}
             style={[styles.progressTrack, { backgroundColor: palette.softSurface, borderColor: palette.border }]}
           >
             <View
