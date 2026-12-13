@@ -5,7 +5,7 @@ import Icon from '../components/Icon';
 import { useSafeTopInset } from '../components/Header';
 import { getColors, useTheme } from '../constants/theme';
 
-const LOGO_SOURCE = require('../../assets/logo.jpg');
+const LOGO_SOURCE = require('../../assets/logo.png');
 
 const objectives = [
   'Develop a bamboo charcoal-based water filtration system.',
@@ -108,9 +108,7 @@ export default function AboutScreen({ onBack }) {
       </View>
 
       <View style={[styles.hero, { backgroundColor: palette.brandSurface }]}>
-        <View style={styles.logo}>
-          <Image source={LOGO_SOURCE} style={styles.logoImage} resizeMode="cover" />
-        </View>
+        <Image source={LOGO_SOURCE} style={styles.logoImage} resizeMode="contain" />
         <Text style={[styles.appName, { color: palette.brandText }]}>AquaSense</Text>
         <View style={styles.modePill}>
           <Text style={styles.modePillText}>OFFLINE ESP32-S3 ACCESS POINT</Text>
@@ -355,8 +353,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(14,165,233,0.18)',
   },
-  logo: { width: 68, height: 68, borderRadius: 20, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
-  logoImage: { width: '100%', height: '100%' },
+  logoImage: { width: 88, height: 88 },
   appName: { fontSize: 27, lineHeight: 33, fontWeight: '800', letterSpacing: -0.5, marginTop: 12 },
   modePill: {
     marginTop: 8,
