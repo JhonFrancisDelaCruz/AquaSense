@@ -55,7 +55,6 @@ const researchers = [
   'Rachel Ruiz',
   'Angelyn P. Tabuada',
   'Jake Wally S. Retardo',
-  'John Mark R. Fajardo',
   'Jhon Chinric B. Elayron',
 ];
 
@@ -213,9 +212,15 @@ export default function AboutScreen({ onBack }) {
         <View style={styles.people}>
           <PersonCard
             name="Jhon Francis P. Dela Cruz"
-            role="Mobile Application & System Developer"
+            role="Mobile Application Developer"
             description="Responsible for the AquaSense mobile application and ESP32 local integration."
             developer
+            palette={palette}
+          />
+          <PersonCard
+            name="John Mark R. Fajardo"
+            role="Project Leader"
+            description="Leads the AquaSense research project."
             palette={palette}
           />
           {researchers.map((name) => (
