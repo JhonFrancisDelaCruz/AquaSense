@@ -109,7 +109,7 @@ export default function SettingsScreen({ onOpenAbout }) {
 
       <SettingsGroup
         title="SENSOR & RGB LIGHTS"
-        subtitle="Set NTU thresholds for Green, Blue, and Red ESP32 LEDs"
+        subtitle="Capture clear and cloudy reference readings to set the ESP32 LED thresholds"
         palette={palette}
       />
       <View style={styles.sectionWrap}>
