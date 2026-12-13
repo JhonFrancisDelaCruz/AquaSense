@@ -49,7 +49,9 @@ export default function SensorCalibrationSection() {
 
   const clearValue = Number(clearInput);
   const muddyValue = Number(muddyInput);
-  const validDraft = Number.isFinite(clearValue)
+  const validDraft = clearInput.trim() !== ''
+    && muddyInput.trim() !== ''
+    && Number.isFinite(clearValue)
     && Number.isFinite(muddyValue)
     && clearValue >= 0
     && muddyValue <= 3000
@@ -112,7 +114,7 @@ export default function SensorCalibrationSection() {
   };
 
   return (
-    <Card title="Sensor Calibration & RGB LED" icon="sliders-horizontal" style={styles.card}>
+    <Card title="Sensor Thresholds & RGB LED" icon="sliders-horizontal" style={styles.card}>
       <View style={[styles.liveCard, { backgroundColor: palette.softSurface, borderColor: palette.border }]}>
         <View style={styles.liveHeader}>
           <Text style={[styles.label, { color: palette.mutedText }]}>LIVE PHYSICAL SENSOR</Text>
