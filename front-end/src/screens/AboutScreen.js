@@ -1,8 +1,10 @@
 import React from 'react';
 import Constants from 'expo-constants';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Icon from '../components/Icon';
 import { getColors, useTheme } from '../constants/theme';
+
+const LOGO_SOURCE = require('../../assets/logo.jpg');
 
 const objectives = [
   'Develop a bamboo charcoal-based water filtration system.',
@@ -91,8 +93,8 @@ export default function AboutScreen({ onBack }) {
       </Pressable>
 
       <View style={[styles.hero, { backgroundColor: palette.brandSurface }]}>
-        <View style={[styles.logo, { backgroundColor: palette.card }]}>
-          <Icon name="droplets" size={27} color={palette.primary} />
+        <View style={styles.logo}>
+          <Image source={LOGO_SOURCE} style={styles.logoImage} resizeMode="cover" />
         </View>
         <Text style={[styles.appName, { color: palette.brandText }]}>AquaSense</Text>
         <Text style={[styles.projectLabel, { color: palette.brandSubtext }]}>ACADEMIC RESEARCH PROJECT</Text>
@@ -329,7 +331,8 @@ const styles = StyleSheet.create({
   back: { flexDirection: 'row', alignItems: 'center', gap: 7, minHeight: 34, alignSelf: 'flex-start' },
   backText: { fontSize: 13, fontWeight: '600' },
   hero: { borderRadius: 26, paddingHorizontal: 23, paddingVertical: 28, alignItems: 'center', borderWidth: 1, borderColor: 'rgba(14,165,233,0.14)' },
-  logo: { width: 64, height: 64, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
+  logo: { width: 64, height: 64, borderRadius: 18, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
+  logoImage: { width: '100%', height: '100%' },
   appName: { fontSize: 27, lineHeight: 33, fontWeight: '800', letterSpacing: -0.5, marginTop: 12 },
   projectLabel: { fontSize: 10, lineHeight: 15, fontWeight: '800', letterSpacing: 1.35, marginTop: 16 },
   researchTitle: { fontSize: 21, lineHeight: 28, fontWeight: '700', textAlign: 'center', marginTop: 11 },

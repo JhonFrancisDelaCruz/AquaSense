@@ -1,17 +1,13 @@
-// AquaSense - ESP32-S3 analog turbidity monitor -> EMQX Cloud -> Supabase
+// AquaSense - ESP32-S3 analog turbidity monitor (offline only: Access Point + BLE)
 
 #include <WiFi.h>
 #include <WebServer.h>
-#include <HTTPClient.h>
-#include <WiFiClientSecure.h>
-#include <PubSubClient.h>
 #include <Wire.h>
 #include <Adafruit_GFX.h>
 #include <Adafruit_SSD1306.h>
 #include <time.h>
 #include <ctype.h>
 #include <Preferences.h>
-#include <LittleFS.h>
 #include <BLE.h>
 #include <esp_timer.h>
 #include <esp_system.h>
@@ -25,49 +21,11 @@
 #include "sensor_voltage.h"
 #include "ntu_conversion.h"
 #include "secrets.h"
-#include "mqtt_secrets.h"  // Local-only credentials and verified EMQX CA; never commit this file.
 #include "admin_auth_policy.h"
 
 #ifndef AQUASENSE_ADMIN_CERT_PUBLIC_KEY_HEX
 #define AQUASENSE_ADMIN_CERT_PUBLIC_KEY_HEX "749a4b52adc86370a8b748b7fd55d08950c650e295dc80c35555004f7dba533bf8f9d9074ed855b4b31e40e5c1cd83840b26627545036e861160e006e561bdfe"
 #endif
-
-// Root CA certificate used to verify the Supabase server.
-static const char SUPABASE_ROOT_CA[] PROGMEM = R"EOF(
------BEGIN CERTIFICATE-----
-MIIFazCCA1OgAwIBAgIRAIIQz7DSQONZRGPgu2OCiwAwDQYJKoZIhvcNAQELBQAw
-TzELMAkGA1UEBhMCVVMxKTAnBgNVBAoTIEludGVybmV0IFNlY3VyaXR5IFJlc2Vh
-cmNoIEdyb3VwMRUwEwYDVQQDEwxJU1JHIFJvb3QgWDEwHhcNMTUwNjA0MTEwNDM4
-WhcNMzUwNjA0MTEwNDM4WjBPMQswCQYDVQQGEwJVUzEpMCcGA1UEChMgSW50ZXJu
-ZXQgU2VjdXJpdHkgUmVzZWFyY2ggR3JvdXAxFTATBgNVBAMTDElTUkcgUm9vdCBY
-MTCCAiIwDQYJKoZIhvcNAQEBBQADggIPADCCAgoCggIBAK3oJHP0FDfzm54rVygc
-h77ct984kIxuPOZXoHj3dcKi/vVqbvYATyjb3miGbESTtrFj/RQSa78f0uoxmyF
-+0TM8ukj13Xnfs7j/EvEhmkvBioZxaUpmZmyPfjxwv60pIgbz5MDmgK7iS4+3mX
-6UA5/TR5d8mUgjU+g4rk8Kb4Mu0UlXjIB0ttov0DiNewNwIRt18jA8+o+u3dpjq
-+sWT8KOEUt+zwvo/7V3LvSye0rgTBIlDHCNAymg4VMk7BPZ7hm/ELNKjD+Jo2FR3
-qyHB5T0Y3HsLuJvW5iB4YlcNHlsdu87kGJ55tukmi8mxdAQ4Q7e2RCOFvu396j3
-x+UCB5iPNgiV5+I3lg02dZ77DnKxHZu8A/lJBdiB3QW0KtZB6awBdpUKD9jf1b0
-SHzUvKBds0pjBqAlkd25HN7rOrFleaJ1/ctaJxQZBKT5ZPt0m9STJEadao0xAH0
-ahmbWnOlFuhjuefXKnEgV4We0+UXgVCwOPjdAvBbI+e0ocS3MFEvzG6uBQE3xDk
-3SzynTnjh8BCNAw1FtxNrQHusEwMFxIt4I7mKZ9YIqioymCzLq9gwQbooMDQaHWB
-fEbwrbwqHyGO0aoSCqI3Haadr8faqU9GY/rOPNk3sgrDQoo//fb4hVC1CLQJ13he
-f4Y53CIrU7m2Ys6xt0nUW7/vGT1M0NPAgMBAAGjQjBAMA4GA1UdDwEB/wQEAwIB
-BjAPBgNVHRMBAf8EBTADAQH/MB0GA1UdDgQWBBR5tFnme7bl5AFzgAiIyBpY9umb
-bjANBgkqhkiG9w0BAQsFAAOCAgEAVR9YqbyyqFDQDLHYGmkgJykIrGF1XIpu+IL
-laS/V9lZLubhzEFnTIZd+50xx+7LSYK05qAvqFyFWhfFQDlnrzuBZ6brJFe+GnY
-+EgPbk6ZGQ3BebYhtF8GaV0nxvwuo77x/Py9auJ/GpsMiu/X1+mvoiBOv/2X/qk
-SsisRcOj/KKNFtY2PwByVS5uCbMiogziUwthDyC3+6WVwW6LLv3xLfHTjuCvjHI
-InNzktHCgKQ5ORAzI4JMPJ+GslWYHb4phowim57iaztXOoJwTdwJx4nLCgdNbOhd
-jsnvzqvHu7UrTkXWStAmzOVyyghqpZXjFaH3pO3JLF+l+/+sKAIuvtd7u+Nxe5AW
-0wdeRlN8NwdCjNPElpzVmbUq4JUagEiuTDkHzsxHpFKVK7q4+63SM1N95R1NbdWh
-scdCb+ZAJzVcoyi3B43njTOQ5yOf+1CceWxG1bQVs5ZufpsMljq4Ui0/1lvh+wjC
-hP4kqKOJ2qxq4RgqsahDYVvTH9w7jXbyLeiNdd8XM2w9U/t7y0Ff/9yi0GE44Za4
-rF2LN9d11TPAmRGunUHBcnWEvgJBQl9nJEiU0Zsnvgc/ubhPgXRR4Xq37Z0j4r7g
-1SgEEzwxA57demyPxgcYxn/eR44/KJ4EBs+lVDR3veyJm+kXQ99b21/+jh5Xos1An
-X5iItreGCc=
------END CERTIFICATE-----
-)EOF";
-
 
 // ===================== CONFIGURATION =====================
 
@@ -86,15 +44,9 @@ const int NUM_SAMPLES = TURBIDITY_SAMPLE_COUNT;
 const int TRIM_COUNT = TURBIDITY_TRIM_COUNT;
 
 // ---- Timing ----
-const unsigned long SEND_INTERVAL_MS   = AQUASENSE_MQTT_PUBLISH_INTERVAL_MS;
-const unsigned long RETRY_DELAY_MS     = 15000;
-const unsigned long WIFI_RETRY_MS      = 10000;
-const unsigned long WIFI_RETRY_BLE_MS  = 30000;  // back off Wi-Fi scans while BLE live mode is active
 const unsigned long OLED_PERIOD_MS     = 500;
-const unsigned long PROVISION_TIMEOUT_MS = 45000;
 const unsigned long BLE_ADV_RESTART_DELAY_MS = 250;
 const unsigned long BLE_HEARTBEAT_INTERVAL_MS = 10000UL;
-const int           HTTP_TIMEOUT_MS    = 5000;
 
 // ===================== STATE =====================
 
@@ -106,13 +58,9 @@ String provisionedDeviceSecret = AQUASENSE_DEVICE_SECRET;
 float rgbMuddyNtuThreshold = TURBIDITY_WARNING_MAX_NTU;
 float rgbClearNtuThreshold = TURBIDITY_GOOD_MAX_NTU;
 SemaphoreHandle_t bleInputMutex = nullptr;
-WiFiClientSecure mqttTls;
-PubSubClient mqttClient(mqttTls);
 WebServer offlineHttpServer(80);
 bool offlineHttpServerReady = false;
-String deviceMqttTopic =
-  String("aquasense/devices/") + AQUASENSE_DEVICE_ID + "/turbidity";
-
+unsigned long lastAppHttpRequestMs = 0;
 // BLE characteristics
 BLECharacteristic bleStatus;
 BLECharacteristic bleTurbidity;
@@ -150,7 +98,6 @@ struct BleAdminPeerState {
   uint8_t authPacketChunkCount = 0;
   unsigned long authPacketStartedMs = 0;
   String authPacketBuffer;
-  String claimId;
   String authResult = "ADMIN_FAIL|AUTH";
 };
 
@@ -196,48 +143,18 @@ volatile unsigned long bleConnectPushMs = 0;
 unsigned long lastBleTurbidityNotifyMs = 0;
 String provisioningSerialBuffer = "";
 unsigned long lastBleHeartbeatMs = 0;
-bool pendingBlePersistFlag = false;
-
-// Persisted reading information
-String latestPersistReadingId = "";
-unsigned long latestPersistEpoch = 0;
 
 // BLE time synchronization
 volatile unsigned long pendingTimeEpoch = 0;
 volatile bool timeSyncFromBleRequested = false;
-
-// Wi-Fi provisioning
-String pendingSsid;
-String pendingPassword;
-String provisioningSsid;
-String provisioningPassword;
-bool wifiConfigRequested = false;
-bool pendingWifiInputInvalid = false;
-bool provisioningActive = false;
-bool provisioningWifiConnected = false;
-unsigned long provisioningStartedMs = 0;
-unsigned long provisioningWifiConnectedMs = 0;
-unsigned long lastProvisionTlsCheckMs = 0;
-uint8_t provisionTlsAttempts = 0;
-String savedSsid;
-String savedPassword;
 
 // Filtration cycle commands
 String pendingCycleCommand;
 String pendingCycleAuthorization;
 bool cycleCommandRequested = false;
 
-String pendingDeviceClaimId;
-String pendingDeviceClaimChallenge;
-String pendingDeviceClaimSessionChallenge;
-uint16_t pendingDeviceClaimConnectionHandle = 0;
-bool deviceClaimVerificationRequested = false;
-bool deviceClaimVerificationInProgress = false;
-
-// Storage and connectivity
-unsigned long nextQueueAttemptMs = 0;
+// Storage
 bool oledOk = false;
-bool storageOk = false;
 
 // Local filtration cycle state
 bool localCycleActive = false;
@@ -277,57 +194,34 @@ const char* latestStatusStr = "Starting";
 float previousWindowSensorV = NAN;
 uint8_t stableWindowCount = 0;
 
-// Wi-Fi and MQTT state
-bool wasConnected = false;
-bool timeSyncStarted = false;
-unsigned long lastWifiAttemptMs = 0;
-unsigned long lastMqttAttemptMs = 0;
-
-// Reading upload schedule
-bool firstSendDue = true;
-unsigned long lastCycleMs = 0;
-
 // OLED refresh
 unsigned long lastOledMs = 0;
 
 // ===================== FUNCTION DECLARATIONS =====================
-void connectWiFi();
 void startOfflineAccessPoint();
 void handleOfflineHttpRequests();
 void sendOfflineJson(int statusCode, const String& body);
 void startBleProvisioning();
-void serviceBleProvisioning();
 void serviceBleTimeSync();
 void serviceBleAdvertising();
 void serviceBleTurbidity();
 void serviceCycleCommand();
-void serviceDeviceClaimVerification();
 void loadLocalCycleState();
 void saveLocalCycleState();
 void loadAdminAuthorizationState();
 void notifyBleStatus(const String& message);
-void notifyBleTurbidity(bool includePersistId);
+void notifyBleTurbidity();
 void notifyBleCycleState(const String& opId = "");
 void notifyBleMode();
-void checkWiFiConnection();
 void readTurbiditySensor();
 void filterSensorReadings();
 const char* classifyWaterQuality(float ntu);
 bool isUuidV4(const String& value);
 bool isHexField(const String& value, size_t expectedLength);
-bool isCompleteQueueRecord(const String& payload);
-void quarantineQueueFile(const String& path);
-void recoverQueueFiles();
 void updateOLED();
 void setRgbColor(uint8_t r, uint8_t g, uint8_t b);
 void updateRgbStatus();
-void handleSendSchedule();
 bool isTimeSynced();
-bool getSupabaseHost(char* host, size_t hostSize);
-String makeReadingId();
-bool enqueueReading(const String& readingId, unsigned long epoch);
-void syncReadingQueue();
-void maintainMqttConnection();
 void handleProvisioningSerial();
 
 // ===================== SETUP / LOOP =====================
@@ -368,7 +262,6 @@ void handleProvisioningSerial() {
             } else {
               provisionedDeviceId = deviceId;
               provisionedDeviceSecret = deviceSecret;
-              deviceMqttTopic = String("aquasense/devices/") + provisionedDeviceId + "/turbidity";
               if (bleDeviceIdReady) {
                 bleDeviceId.setValue(provisionedDeviceId);
               }
@@ -400,8 +293,6 @@ void setup() {
   setRgbColor(0, 0, 255); // Blue on startup
 
   prefs.begin("aquasense", false);
-  savedSsid = prefs.getString("ssid", "");
-  savedPassword = prefs.getString("password", "");
   cleanWaterReferenceVolts = prefs.getFloat("clear_water_v", TURBIDITY_V_CLEAR_VOLTS);
   if (!isValidCleanWaterVoltage(cleanWaterReferenceVolts)) cleanWaterReferenceVolts = TURBIDITY_V_CLEAR_VOLTS;
   rgbMuddyNtuThreshold = prefs.getFloat("rgb_muddy_ntu", TURBIDITY_WARNING_MAX_NTU);
@@ -419,25 +310,12 @@ void setup() {
     provisionedDeviceId = AQUASENSE_DEVICE_ID;
     provisionedDeviceSecret = AQUASENSE_DEVICE_SECRET;
   }
-  deviceMqttTopic = String("aquasense/devices/") + provisionedDeviceId + "/turbidity";
   loadLocalCycleState();
   if (adminAuthPrefs.begin("admin_auth", false)) {
     adminAuthStorageReady = true;
     loadAdminAuthorizationState();
   } else {
     Serial.println("[BLE AUTH] Could not open Admin authorization storage");
-  }
-
-  // Mount without formatting so a mount problem cannot erase queued readings.
-  storageOk = LittleFS.begin(false);
-  if (!storageOk) Serial.println("[QUEUE] LittleFS mount failed");
-  else {
-    if (!LittleFS.exists("/queue") && !LittleFS.mkdir("/queue")) {
-      storageOk = false;
-      Serial.println("[QUEUE] Could not create queue directory");
-    } else {
-      recoverQueueFiles();
-    }
   }
 
   bleInputMutex = xSemaphoreCreateMutex();
@@ -463,7 +341,7 @@ void setup() {
   Serial.printf("[INFO] Analog sensor input on GPIO%d; ADC is used internally for voltage acquisition only.\n", SENSOR_PIN);
   Serial.println("[INFO] NTU estimates are reported; validate the conversion curve with known-NTU reference solutions.");
   startOfflineAccessPoint();
-  Serial.println("[WIFI] Local-only mode active. Internet station connection is disabled.");
+  Serial.println("[WIFI] Offline mode: Access Point only, no router or internet needed.");
 }
 
 void loop() {
@@ -472,10 +350,7 @@ void loop() {
   handleOfflineHttpRequests();
   serviceBleAdvertising();
   serviceBleTimeSync();
-  serviceBleProvisioning();
-  serviceDeviceClaimVerification();
   serviceCycleCommand();
-  // Local-only mode: do not connect to MQTT or publish cloud readings.
   serviceBleTurbidity();
   updateOLED();
   updateRgbStatus();
@@ -485,13 +360,14 @@ void loop() {
 // ===================== WI-FI & BLE (CORE 4.0) =====================
 
 void sendOfflineJson(int statusCode, const String& body) {
+  lastAppHttpRequestMs = millis();
   offlineHttpServer.sendHeader("Access-Control-Allow-Origin", "*");
   offlineHttpServer.sendHeader("Cache-Control", "no-store");
   offlineHttpServer.send(statusCode, "application/json", body);
 }
 
 void startOfflineAccessPoint() {
-  WiFi.mode(WIFI_AP_STA);
+  WiFi.mode(WIFI_AP);
   const bool started = WiFi.softAP(AQUASENSE_AP_SSID, AQUASENSE_AP_PASSWORD);
   if (!started) {
     Serial.println("[AP] Failed to start AquaSense offline hotspot");
@@ -532,9 +408,7 @@ void startOfflineAccessPoint() {
     const bool sensorReady = latestValid && std::isfinite(latestNtu);
     String body = "{\"connected\":true,\"sensor_connected\":";
     body += sensorReady ? "true" : "false";
-    body += ",\"wifi_ap\":true,\"internet\":";
-    body += WiFi.status() == WL_CONNECTED ? "true" : "false";
-    body += "}";
+    body += ",\"wifi_ap\":true,\"internet\":false}";
     sendOfflineJson(200, body);
   });
 
@@ -645,56 +519,8 @@ void handleOfflineHttpRequests() {
   if (offlineHttpServerReady) offlineHttpServer.handleClient();
 }
 
-void connectWiFi() {
-  WiFi.mode(WIFI_AP_STA);
-  WiFi.setAutoReconnect(true);
-  WiFi.begin(savedSsid.c_str(), savedPassword.c_str());
-  lastWifiAttemptMs = millis();
-  Serial.println("[WIFI] Connecting to saved network");
-}
-
-void checkWiFiConnection() {
-  const unsigned long now = millis();
-  const bool connected = (WiFi.status() == WL_CONNECTED);
-
-  if (connected && !wasConnected) {
-    wasConnected = true;
-    Serial.printf("[WIFI] Connected, IP %s\n", WiFi.localIP().toString().c_str());
-    if (!timeSyncStarted) {
-      configTime(0, 0, "pool.ntp.org", "time.nist.gov");
-      timeSyncStarted = true;
-      Serial.println("[TIME] NTP sync started");
-    }
-  } else if (!connected && wasConnected) {
-    wasConnected = false;
-    Serial.println("[WIFI] Disconnected");
-  }
-
-  const unsigned long retryInterval = bleClientConnected ? WIFI_RETRY_BLE_MS : WIFI_RETRY_MS;
-  if (!connected && !provisioningActive && savedSsid.length() &&
-      now - lastWifiAttemptMs >= retryInterval) {
-    Serial.println("[WIFI] Retrying connection");
-    WiFi.disconnect(false, false);
-    connectWiFi();
-  }
-}
-
 bool isTimeSynced() {
   return time(nullptr) > 1700000000;
-}
-
-bool getSupabaseHost(char* host, size_t hostSize) {
-  const char* scheme = strstr(SUPABASE_FUNCTION_URL, "://");
-  if (!scheme || hostSize == 0) return false;
-
-  const char* start = scheme + 3;
-  const char* end = strchr(start, '/');
-  const size_t length = end ? static_cast<size_t>(end - start) : strlen(start);
-  if (length == 0 || length >= hostSize) return false;
-
-  memcpy(host, start, length);
-  host[length] = '\0';
-  return true;
 }
 
 void setBleCharacteristicText(BLECharacteristic& chr, const String& value) {
@@ -722,13 +548,9 @@ const char* turbidityBleStatusCode() {
   return "U";
 }
 
-void notifyBleTurbidity(bool includePersistId) {
+void notifyBleTurbidity() {
   if (!bleTurbidityReady) return;
-  const unsigned long epoch = includePersistId
-    ? latestPersistEpoch
-    : (isTimeSynced() ? static_cast<unsigned long>(time(nullptr)) : 0UL);
-  const bool hasPersistId = includePersistId && latestPersistReadingId.length() == 36;
-  const char* persistId = hasPersistId ? latestPersistReadingId.c_str() : "";
+  const unsigned long epoch = isTimeSynced() ? static_cast<unsigned long>(time(nullptr)) : 0UL;
   const bool hasNtu = latestValid && std::isfinite(latestNtu)
     && latestNtu >= 0.0f && latestNtu <= AQUASENSE_NTU_MAX_VALUE;
   const float turbidityNtu = hasNtu ? latestNtu : -1.0f;
@@ -742,12 +564,10 @@ void notifyBleTurbidity(bool includePersistId) {
   const int payloadLength = snprintf(
     payload,
     sizeof(payload),
-    "T4|%s|%u|%lu|%s|%u|%s",
+    "T4|%s|%u|%lu||0|%s",
     turbidityBleStatusCode(),
     hasNtu ? 1U : 0U,
     epoch,
-    persistId,
-    hasPersistId ? 1U : 0U,
     ntuText);
   if (payloadLength < 0 || static_cast<size_t>(payloadLength) >= sizeof(payload)) return;
   bleTurbidity.setValue(
@@ -865,7 +685,6 @@ void clearPeerAdminAuthorization(BleAdminPeerState& peer) {
   peer.cycleCommandHash = "";
   peer.cycleAuthorizationPacket = "";
   peer.cycleCertificate = AdminCertificate{};
-  peer.claimId = "";
 }
 
 void clearAllAdminAuthorizationsLocked() {
@@ -1663,151 +1482,6 @@ void setAdminAuthResult(const BLEConnInfo& conn, const String& result) {
   xSemaphoreGive(bleInputMutex);
 }
 
-String queueDeviceClaimVerification(const String& packet, const BLEConnInfo& conn) {
-  if (!validAdminConnection(conn)) return "CLAIM_FAIL|PAIRING";
-
-  String fields[4];
-  uint8_t claimIdBytes[16];
-  uint8_t challengeBytes[32];
-  uint8_t sessionChallengeBytes[16];
-  if (!splitAuthorizationPacket(packet, fields, 4) ||
-      fields[0] != "CLAIM_CHALLENGE" ||
-      !uuidToBytes(fields[1].c_str(), claimIdBytes) ||
-      !decodeHex(fields[2], challengeBytes, sizeof(challengeBytes)) ||
-      !decodeHex(fields[3], sessionChallengeBytes, sizeof(sessionChallengeBytes))) {
-    return "CLAIM_FAIL|FORMAT";
-  }
-
-  String result = "CLAIM_FAIL|SESSION";
-  xSemaphoreTake(bleInputMutex, portMAX_DELAY);
-  BleAdminPeerState* peer = findBleAdminPeer(conn.getHandle(), false);
-  const unsigned long now = millis();
-  const bool activeSession = peer && peer->challengeValid &&
-    peer->challengeHex.equalsIgnoreCase(fields[3]) &&
-    now >= peer->challengeStartedMs &&
-    now - peer->challengeStartedMs < BLE_ADMIN_CHALLENGE_TTL_MS;
-  if (activeSession && !deviceClaimVerificationRequested &&
-      !deviceClaimVerificationInProgress) {
-    peer->challengeValid = false;
-    peer->challengeTrustSyncAccepted = false;
-    peer->claimId = fields[1];
-    peer->authResult = "CLAIM_PENDING";
-    pendingDeviceClaimId = fields[1];
-    pendingDeviceClaimChallenge = fields[2];
-    pendingDeviceClaimSessionChallenge = fields[3];
-    pendingDeviceClaimConnectionHandle = conn.getHandle();
-    deviceClaimVerificationRequested = true;
-    result = "CLAIM_PENDING";
-  } else if (activeSession) {
-    result = "CLAIM_FAIL|BUSY";
-  }
-  xSemaphoreGive(bleInputMutex);
-  return result;
-}
-
-bool verifyDeviceClaimOnServer(
-  const String& claimId,
-  const String& challenge,
-  const String& sessionChallenge
-) {
-  if (WiFi.status() != WL_CONNECTED) return false;
-
-  String url = SUPABASE_FUNCTION_URL;
-  const int lastSlash = url.lastIndexOf('/');
-  if (lastSlash < 0) return false;
-  url = url.substring(0, lastSlash + 1) + "verify-device-claim";
-
-  WiFiClientSecure tls;
-  tls.setCACert(SUPABASE_ROOT_CA);
-  tls.setTimeout(8000);
-  HTTPClient http;
-  http.setConnectTimeout(8000);
-  http.setTimeout(8000);
-  if (!http.begin(tls, url)) return false;
-
-  http.addHeader("Content-Type", "application/json");
-  http.addHeader("apikey", SUPABASE_PUBLISHABLE_KEY);
-  http.addHeader("x-device-id", provisionedDeviceId);
-  http.addHeader("x-device-secret", provisionedDeviceSecret);
-  const String body = "{\"claim_id\":\"" + claimId +
-    "\",\"challenge\":\"" + challenge +
-    "\",\"ble_session_challenge\":\"" + sessionChallenge + "\"}";
-  const int responseCode = http.POST((uint8_t*)body.c_str(), body.length());
-  http.end();
-  return responseCode == 200;
-}
-
-void deviceClaimVerificationTask(void* taskParameter) {
-  (void)taskParameter;
-  String claimId;
-  String challenge;
-  String sessionChallenge;
-  uint16_t connectionHandle = 0;
-  xSemaphoreTake(bleInputMutex, portMAX_DELAY);
-  claimId = pendingDeviceClaimId;
-  challenge = pendingDeviceClaimChallenge;
-  sessionChallenge = pendingDeviceClaimSessionChallenge;
-  connectionHandle = pendingDeviceClaimConnectionHandle;
-  xSemaphoreGive(bleInputMutex);
-
-  const bool verified = verifyDeviceClaimOnServer(
-    claimId,
-    challenge,
-    sessionChallenge
-  );
-  const String result = verified ? "CLAIM_OK|" + claimId : "CLAIM_FAIL|VERIFY";
-
-  xSemaphoreTake(bleInputMutex, portMAX_DELAY);
-  BleAdminPeerState* peer = findBleAdminPeer(connectionHandle, false);
-  if (peer && peer->claimId == claimId) peer->authResult = result;
-  pendingDeviceClaimId = "";
-  pendingDeviceClaimChallenge = "";
-  pendingDeviceClaimSessionChallenge = "";
-  pendingDeviceClaimConnectionHandle = 0;
-  deviceClaimVerificationInProgress = false;
-  xSemaphoreGive(bleInputMutex);
-
-  vTaskDelete(nullptr);
-}
-
-void serviceDeviceClaimVerification() {
-  if (!bleInputMutex) return;
-  xSemaphoreTake(bleInputMutex, portMAX_DELAY);
-  const bool requested = deviceClaimVerificationRequested &&
-    !deviceClaimVerificationInProgress;
-  if (requested) {
-    deviceClaimVerificationRequested = false;
-    deviceClaimVerificationInProgress = true;
-  }
-  xSemaphoreGive(bleInputMutex);
-  if (!requested) return;
-
-  const BaseType_t created = xTaskCreate(
-    deviceClaimVerificationTask,
-    "aqClaimVerify",
-    8192,
-    nullptr,
-    1,
-    nullptr
-  );
-  if (created == pdPASS) return;
-
-  xSemaphoreTake(bleInputMutex, portMAX_DELAY);
-  BleAdminPeerState* peer = findBleAdminPeer(
-    pendingDeviceClaimConnectionHandle,
-    false
-  );
-  if (peer && peer->claimId == pendingDeviceClaimId) {
-    peer->authResult = "CLAIM_FAIL|BUSY";
-  }
-  pendingDeviceClaimId = "";
-  pendingDeviceClaimChallenge = "";
-  pendingDeviceClaimSessionChallenge = "";
-  pendingDeviceClaimConnectionHandle = 0;
-  deviceClaimVerificationInProgress = false;
-  xSemaphoreGive(bleInputMutex);
-}
-
 void startBleProvisioning() {
   if (!bleInputMutex) {
     Serial.println("[BLE] Cannot start provisioning without the input mutex");
@@ -1901,36 +1575,17 @@ void startBleProvisioning() {
     return;
   }
 
-  BLECharacteristic ssid = service.createCharacteristic(
+  // Router Wi-Fi setup is unused offline; these stay so the app can still find them.
+  service.createCharacteristic(
     AQUASENSE_BLE_SSID_CHAR,
     BLEProperty::Write,
     BLEPermission::WriteAuthenticated | BLEPermission::WriteAuthorized
   );
-  ssid.onWrite([](BLECharacteristic& chr, const BLEConnInfo& conn) {
-    if (!hasAdminSession(conn)) return;
-    const String value = chr.getStringValue();
-    xSemaphoreTake(bleInputMutex, portMAX_DELAY);
-    pendingSsid = value;
-    pendingWifiInputInvalid = pendingSsid.length() > 32 || pendingPassword.length() > 63;
-    xSemaphoreGive(bleInputMutex);
-    Serial.printf("[BLE] SSID received (%u bytes)\n", (unsigned int)value.length());
-  });
-
-  BLECharacteristic password = service.createCharacteristic(
+  service.createCharacteristic(
     AQUASENSE_BLE_PASSWORD_CHAR,
     BLEProperty::Write,
     BLEPermission::WriteAuthenticated | BLEPermission::WriteAuthorized
   );
-  password.onWrite([](BLECharacteristic& chr, const BLEConnInfo& conn) {
-    if (!hasAdminSession(conn)) return;
-    const String value = chr.getStringValue();
-    xSemaphoreTake(bleInputMutex, portMAX_DELAY);
-    pendingPassword = value;
-    pendingWifiInputInvalid = pendingSsid.length() > 32 || pendingPassword.length() > 63;
-    xSemaphoreGive(bleInputMutex);
-    Serial.printf("[BLE] Password received (%u bytes)\n", (unsigned int)value.length());
-  });
-
   BLECharacteristic command = service.createCharacteristic(
     AQUASENSE_BLE_COMMAND_CHAR,
     BLEProperty::Write,
@@ -1950,17 +1605,10 @@ void startBleProvisioning() {
       bleStatusMsgRequested = true;
       xSemaphoreGive(bleInputMutex);
     } else if (value == "CONNECT") {
-      if (!hasAdminSession(conn)) {
-        xSemaphoreTake(bleInputMutex, portMAX_DELAY);
-        pendingBleStatusMessage = "AUTH_FAIL|ADMIN_REQUIRED";
-        bleStatusMsgRequested = true;
-        xSemaphoreGive(bleInputMutex);
-        return;
-      }
       xSemaphoreTake(bleInputMutex, portMAX_DELAY);
-      wifiConfigRequested = true;
+      pendingBleStatusMessage = "FAIL:OFFLINE_MODE";
+      bleStatusMsgRequested = true;
       xSemaphoreGive(bleInputMutex);
-      Serial.println("[BLE] Provisioning command received: CONNECT");
     } else if (value == "PING") {
       bleStatusQueryRequested = true;
     } else if (value.startsWith("TIME|")) {
@@ -2114,14 +1762,12 @@ void startBleProvisioning() {
       xSemaphoreGive(bleInputMutex);
     }
 
-      if (packetComplete && packet.startsWith("CLAIM_CHALLENGE|")) {
-        result = queueDeviceClaimVerification(packet, conn);
-        if (result != "CLAIM_PENDING") setAdminAuthResult(conn, result);
-        chr.setValue(result);
-        return;
-      }
-
-    if (packetComplete) verifyAdminAuthPacket(packet, conn, result);
+    if (packetComplete && packet.startsWith("CLAIM_CHALLENGE|")) {
+      // Claiming a device needs the server, which offline mode does not use.
+      result = "CLAIM_FAIL|VERIFY";
+    } else if (packetComplete) {
+      verifyAdminAuthPacket(packet, conn, result);
+    }
     setAdminAuthResult(conn, result);
     chr.setValue(result);
   });
@@ -2192,7 +1838,7 @@ void startBleProvisioning() {
     return;
   }
 
-  Serial.printf("[BLE] Advertising as %s (Wi-Fi setup + Offline BLE monitoring)\n", AQUASENSE_BLE_NAME);
+  Serial.printf("[BLE] Advertising as %s (offline monitoring)\n", AQUASENSE_BLE_NAME);
 }
 
 void serviceBleAdvertising() {
@@ -2249,16 +1895,14 @@ void serviceBleTurbidity() {
   }
   if (bleStatusQueryRequested) {
     bleStatusQueryRequested = false;
-    notifyBleStatus(String("STATE|WIFI=") +
-      (WiFi.status() == WL_CONNECTED ? "1" : "0") + "|MQTT=" +
-      (mqttClient.connected() ? "1" : "0") + "|BLE=" +
+    notifyBleStatus(String("STATE|WIFI=0|MQTT=0|BLE=") +
       (bleClientConnected ? "1" : "0"));
     bleStatePushRequested = true;
   }
   if (bleStatePushRequested) {
     if (!bleClientConnected || now - bleConnectPushMs >= 500) {
       bleStatePushRequested = false;
-      notifyBleTurbidity(false);
+      notifyBleTurbidity();
       notifyBleCycleState();
       notifyBleMode();
       lastBleTurbidityNotifyMs = now;
@@ -2266,148 +1910,14 @@ void serviceBleTurbidity() {
     }
   }
 
-  if (pendingBlePersistFlag) {
-    pendingBlePersistFlag = false;
-    notifyBleTurbidity(true);
-    lastBleTurbidityNotifyMs = now;
-    return;
-  }
-
   if (bleClientConnected && (now - lastBleTurbidityNotifyMs >= BLE_TURBIDITY_NOTIFY_INTERVAL_MS)) {
-    notifyBleTurbidity(false);
+    notifyBleTurbidity();
     lastBleTurbidityNotifyMs = now;
   }
 
   if (bleClientConnected && (now - lastBleHeartbeatMs >= BLE_HEARTBEAT_INTERVAL_MS)) {
     lastBleHeartbeatMs = now;
-    notifyBleStatus(String("STATE|WIFI=") +
-      (WiFi.status() == WL_CONNECTED ? "1" : "0") + "|MQTT=" +
-      (mqttClient.connected() ? "1" : "0") + "|BLE=1");
-  }
-}
-
-void serviceBleProvisioning() {
-  if (!bleInputMutex) return;
-  const unsigned long now = millis();
-  bool requestPending = false;
-  bool invalidInput = false;
-  String requestedSsid;
-  String requestedPassword;
-
-  xSemaphoreTake(bleInputMutex, portMAX_DELAY);
-  if (wifiConfigRequested && !provisioningActive) {
-    requestPending = true;
-    wifiConfigRequested = false;
-    invalidInput = pendingWifiInputInvalid || pendingSsid.isEmpty();
-    requestedSsid = pendingSsid;
-    requestedPassword = pendingPassword;
-    pendingSsid = "";
-    pendingPassword = "";
-    pendingWifiInputInvalid = false;
-  }
-  xSemaphoreGive(bleInputMutex);
-
-  if (requestPending) {
-    if (invalidInput) {
-      notifyBleStatus("FAIL:SSID_OR_PASSWORD");
-      return;
-    }
-    provisioningSsid = requestedSsid;
-    provisioningPassword = requestedPassword;
-    WiFi.disconnect(false, false);
-    WiFi.mode(WIFI_STA);
-    WiFi.begin(provisioningSsid.c_str(), provisioningPassword.c_str());
-    provisioningActive = true;
-    provisioningWifiConnected = false;
-    provisioningStartedMs = now;
-    provisioningWifiConnectedMs = 0;
-    lastProvisionTlsCheckMs = 0;
-    provisionTlsAttempts = 0;
-    notifyBleStatus("CONNECTING");
-    Serial.println("[WIFI] Connection started (BLE provisioning)");
-    return;
-  }
-
-  if (!provisioningActive) return;
-
-  // Phase 1: Wait for Wi-Fi association independently from HTTPS/NTP.
-  if (!provisioningWifiConnected) {
-    if (WiFi.status() == WL_CONNECTED) {
-      const size_t ssidStored = prefs.putString("ssid", provisioningSsid);
-      const size_t passwordStored = prefs.putString("password", provisioningPassword);
-      if (!ssidStored || (!provisioningPassword.isEmpty() && !passwordStored)) {
-        provisioningActive = false;
-        provisioningSsid = "";
-        provisioningPassword = "";
-        notifyBleStatus("FAIL:SAVE");
-        Serial.println("[BLE] Could not persist Wi-Fi credentials");
-        if (savedSsid.length()) connectWiFi();
-        return;
-      }
-      savedSsid = provisioningSsid;
-      savedPassword = provisioningPassword;
-      provisioningSsid = "";
-      provisioningPassword = "";
-      provisioningWifiConnected = true;
-      provisioningWifiConnectedMs = now;
-      lastProvisionTlsCheckMs = 0;
-      provisionTlsAttempts = 0;
-      wasConnected = true;
-      if (!timeSyncStarted) {
-        configTime(0, 0, "pool.ntp.org", "time.nist.gov");
-        timeSyncStarted = true;
-        Serial.println("[TIME] NTP sync started");
-      }
-      Serial.printf("[WIFI] Connected, IP %s\n", WiFi.localIP().toString().c_str());
-      notifyBleStatus("WIFI_CONNECTED");
-      notifyBleStatus("INTERNET_CHECKING");
-      return;
-    }
-
-    if (now - provisioningStartedMs > PROVISION_TIMEOUT_MS) {
-      WiFi.disconnect(false, false);
-      provisioningActive = false;
-      provisioningSsid = "";
-      provisioningPassword = "";
-      notifyBleStatus("FAIL:WIFI_TIMEOUT");
-      Serial.println("[WIFI] Failed: association timeout");
-      if (savedSsid.length()) connectWiFi();
-    }
-    return;
-  }
-
-  // Phase 2: Wi-Fi is already connected and saved. Run a bounded HTTPS check without invalidating Wi-Fi.
-  if (now - lastProvisionTlsCheckMs < 1500UL) return;
-  lastProvisionTlsCheckMs = now;
-  provisionTlsAttempts++;
-
-  char supabaseHost[128];
-  if (!getSupabaseHost(supabaseHost, sizeof(supabaseHost))) {
-    provisioningActive = false;
-    provisioningWifiConnected = false;
-    Serial.println("[HTTPS] Verification result: invalid URL config");
-    notifyBleStatus("READY|NO_HTTPS");
-    return;
-  }
-
-  WiFiClientSecure tls;
-  tls.setCACert(SUPABASE_ROOT_CA);
-  tls.setTimeout(3000);
-  const bool tlsOk = tls.connect(supabaseHost, 443);
-  tls.stop();
-  if (tlsOk) {
-    provisioningActive = false;
-    provisioningWifiConnected = false;
-    Serial.println("[HTTPS] Verification result: ok");
-    notifyBleStatus("READY");
-    return;
-  }
-
-  Serial.println("[HTTPS] Verification result: unreachable");
-  if (provisionTlsAttempts >= 2 || (now - provisioningWifiConnectedMs >= 6000UL)) {
-    provisioningActive = false;
-    provisioningWifiConnected = false;
-    notifyBleStatus("READY|NO_HTTPS");
+    notifyBleStatus("STATE|WIFI=0|MQTT=0|BLE=1");
   }
 }
 
@@ -2498,70 +2008,6 @@ void serviceCycleCommand() {
     return;
   }
 
-  const bool isOnlineServerCycle = (WiFi.status() == WL_CONNECTED) &&
-    (action == "start" ? !localCycleActive : cycleId.length() == 36);
-
-  if (isOnlineServerCycle) {
-    WiFiClientSecure client;
-    client.setCACert(SUPABASE_ROOT_CA);
-    client.setTimeout(HTTP_TIMEOUT_MS);
-    HTTPClient http;
-    http.setConnectTimeout(HTTP_TIMEOUT_MS);
-    http.setTimeout(HTTP_TIMEOUT_MS);
-    String url = SUPABASE_FUNCTION_URL;
-    const int lastSlash = url.lastIndexOf('/');
-    if (lastSlash < 0) {
-      notifyBleStatus("CYCLE_FAIL|URL");
-      return;
-    }
-    url = url.substring(0, lastSlash + 1) + "manage-filtration-cycle";
-    if (!http.begin(client, url)) {
-      Serial.println("[CYCLE] Server unavailable; recording action offline");
-    } else {
-      http.addHeader("Content-Type", "application/json");
-      http.addHeader("apikey", SUPABASE_PUBLISHABLE_KEY);
-      http.addHeader("x-device-id", provisionedDeviceId);
-      http.addHeader("x-device-secret", provisionedDeviceSecret);
-      String body = "{\"action\":\"" + action + "\",\"operation_id\":\"" + operationId +
-        "\",\"admin_authorization\":\"" + authorizationPacket + "\"";
-      if (action != "start") body += ",\"cycle_id\":\"" + cycleId + "\"";
-      body += "}";
-      const int code = http.POST((uint8_t*)body.c_str(), body.length());
-      http.end();
-      if (code == 200) {
-        const unsigned long nowEpoch = isTimeSynced() ? static_cast<unsigned long>(time(nullptr)) : 0UL;
-        localCycleMode = "online";
-        if (action == "start") {
-          localCycleNumber++;
-          localCycleActive = true;
-          localCycleState = "in_progress";
-          localCycleInitialNtu = latestValid && std::isfinite(latestNtu) ? latestNtu : NAN;
-          localCycleFinalNtu = NAN;
-          localCycleStartedEpoch = nowEpoch;
-          localCycleEndedEpoch = 0;
-          localCycleLastStartOpId = operationId;
-        } else {
-          localCycleActive = false;
-          localCycleState = (action == "complete") ? "completed" : "cancelled";
-          localCycleFinalNtu = (action == "complete" && latestValid && std::isfinite(latestNtu)) ? latestNtu : NAN;
-          localCycleEndedEpoch = nowEpoch;
-          localCycleLastEndOpId = operationId;
-        }
-        saveLocalCycleState();
-        notifyBleStatus("CYCLE_OK|" + action);
-        notifyBleCycleState(operationId);
-        Serial.printf("[CYCLE] %s confirmed by server\n", action.c_str());
-        return;
-      }
-      if (code >= 400 && code < 500) {
-        notifyBleStatus("CYCLE_FAIL|HTTP" + String(code));
-        Serial.printf("[CYCLE] Server rejected %s (HTTP %d)\n", action.c_str(), code);
-        return;
-      }
-      Serial.printf("[CYCLE] Server unavailable (HTTP %d); recording action offline\n", code);
-    }
-  }
-
   const unsigned long nowEpoch = isTimeSynced() ? static_cast<unsigned long>(time(nullptr)) : 0UL;
   if (action == "start") {
     if (localCycleLastStartOpId == operationId) {
@@ -2639,7 +2085,7 @@ void setRgbColor(uint8_t r, uint8_t g, uint8_t b) {
 }
 
 void updateRgbStatus() {
-  if (provisioningActive || !latestValid || !std::isfinite(latestNtu) ||
+  if (!latestValid || !std::isfinite(latestNtu) ||
       latestNtu < 0.0f || latestNtu > AQUASENSE_NTU_MAX_VALUE) {
     setRgbColor(0, 0, 255); // Blue: standby or unavailable sensor
     return;
@@ -2822,9 +2268,8 @@ void filterSensorReadings() {
 const char* classifyWaterQuality(float ntu) {
   if (!latestValid) return invalidWhy;
   if (!std::isfinite(ntu) || ntu < 0.0f || ntu > AQUASENSE_NTU_MAX_VALUE) return "Uncalibrated";
-  // Provisional project indicators only; validate with known-NTU standards.
-  if (ntu <= TURBIDITY_GOOD_MAX_NTU) return "Good";
-  if (ntu <= TURBIDITY_WARNING_MAX_NTU) return "Warning";
+  if (ntu <= rgbClearNtuThreshold) return "Good";
+  if (ntu <= rgbMuddyNtuThreshold) return "Warning";
   return "Poor";
 }
 
@@ -2836,15 +2281,26 @@ void updateOLED() {
   if (now - lastOledMs < OLED_PERIOD_MS) return;
   lastOledMs = now;
 
-  const bool wifiOk = WiFi.status() == WL_CONNECTED;
+  const bool appHttpRecent = lastAppHttpRequestMs != 0 && (now - lastAppHttpRequestMs) < 10000UL;
+  const bool appConnected = (WiFi.softAPgetStationNum() > 0) || appHttpRecent;
+
   display.clearDisplay();
   display.setTextColor(SSD1306_WHITE);
   display.setTextSize(1);
-  display.setCursor(0, 0);
+  display.setCursor(0, 1);
   display.print("AquaSense");
-  display.setCursor(80, 0);
-  display.printf("W%c B%c", wifiOk ? '+' : '-', bleClientConnected ? '+' : '-');
-  display.drawLine(0, 9, 127, 9, SSD1306_WHITE);
+
+  if (appConnected) {
+    display.fillRect(74, 0, 54, 10, SSD1306_WHITE);
+    display.setTextColor(SSD1306_BLACK, SSD1306_WHITE);
+    display.setCursor(79, 1);
+    display.print("APP:OK");
+    display.setTextColor(SSD1306_WHITE);
+  } else {
+    display.setCursor(92, 1);
+    display.print(offlineHttpServerReady ? "AP:ON" : "AP:--");
+  }
+  display.drawLine(0, 11, 127, 11, SSD1306_WHITE);
 
   if (blePairingPasskeyUntilMs != 0 &&
       static_cast<long>(blePairingPasskeyUntilMs - now) > 0) {
@@ -2871,29 +2327,50 @@ void updateOLED() {
     return;
   }
 
-  display.setTextSize(1);
-  display.setCursor(0, 12);
-  display.print("Estimated turbidity");
+  const bool hasValidReading = latestValid && std::isfinite(latestNtu) &&
+      latestNtu >= 0.0f && latestNtu <= AQUASENSE_NTU_MAX_VALUE;
+  int cleanPct = 0;
+  if (hasValidReading) {
+    const float rawPct = (1.0f - (latestNtu / AQUASENSE_NTU_MAX_VALUE)) * 100.0f;
+    cleanPct = static_cast<int>(lroundf(rawPct));
+    if (cleanPct < 1) cleanPct = 1;
+    if (cleanPct > 100) cleanPct = 100;
+  }
 
-  display.setTextSize(3);
-  display.setCursor(0, 23);
-  if (latestValid && std::isfinite(latestNtu) &&
-      latestNtu >= 0.0f && latestNtu <= AQUASENSE_NTU_MAX_VALUE) {
+  display.setTextSize(2);
+  display.setCursor(0, 15);
+  if (hasValidReading) {
     display.printf("%.0f", latestNtu);
     display.setTextSize(1);
-    display.setCursor(83, 36);
+    display.setCursor(54, 22);
     display.print("NTU");
+    display.setTextSize(2);
+    display.setCursor(82, 15);
+    display.printf("%d%%", cleanPct);
   } else {
     display.print("--");
+    display.setTextSize(1);
+    display.setCursor(32, 22);
+    display.print("NTU");
+    display.setCursor(92, 22);
+    display.print("--%");
+  }
+
+  // Water cleanliness progress bar (1-100%)
+  display.drawRect(0, 36, 128, 7, SSD1306_WHITE);
+  if (hasValidReading) {
+    const int fillW = (cleanPct * 124) / 100;
+    if (fillW > 0) {
+      display.fillRect(2, 38, fillW, 3, SSD1306_WHITE);
+    }
   }
 
   display.setTextSize(1);
-  display.setCursor(0, 48);
-  if (!latestValid || !std::isfinite(latestNtu)) {
-    display.print(!strcmp(latestStatusStr, "STABILIZING") ? "STABILIZING" : "Sensor: waiting");
+  display.setCursor(0, 47);
+  if (!hasValidReading) {
+    display.print(!strcmp(latestStatusStr, "STABILIZING") ? "Status: STABILIZING" : "Sensor: waiting");
   } else {
     display.printf("Status: %s", latestStatusStr);
- 
   }
 
   const char* cycleLabel = localCycleActive ? "ACTIVE" :
@@ -2901,45 +2378,14 @@ void updateOLED() {
      localCycleState == "cancelled" ? "CANCEL" : "IDLE");
   display.setCursor(0, 56);
   display.printf("Cycle: %s", cycleLabel);
+  if (appConnected) {
+    display.setCursor(82, 56);
+    display.print("LINK:OK");
+  }
   display.display();
 }
 
-// ===================== SUPABASE =====================
-
-void handleSendSchedule() {
-  unsigned long now = millis();
-  if (firstSendDue || now - lastCycleMs >= SEND_INTERVAL_MS) {
-    lastCycleMs = now;
-    firstSendDue = false;
-    if (!latestValid) {
-      Serial.println("[QUEUE] Invalid sensor sample skipped");
-    } else {
-      latestPersistReadingId = makeReadingId();
-      latestPersistEpoch = isTimeSynced() ? static_cast<unsigned long>(time(nullptr)) : 0UL;
-      pendingBlePersistFlag = true;
-
-      if (!isTimeSynced()) {
-        Serial.println("[MQTT] Waiting for NTP before queuing reading to LittleFS");
-      } else if (!storageOk) {
-      } else if (enqueueReading(latestPersistReadingId, latestPersistEpoch)) {
-        Serial.printf("[QUEUE] Captured sensor reading (%s) for later MQTT delivery\n",
-                      classifyWaterQuality(latestNtu));
-      } else {
-      }
-    }
-  }
-}
-
-String makeReadingId() {
-  uint8_t bytes[16];
-  esp_fill_random(bytes, sizeof(bytes));
-  bytes[6] = (bytes[6] & 0x0F) | 0x40;
-  bytes[8] = (bytes[8] & 0x3F) | 0x80;
-  char id[37];
-  snprintf(id, sizeof(id), "%02x%02x%02x%02x-%02x%02x-%02x%02x-%02x%02x-%02x%02x%02x%02x%02x%02x",
-    bytes[0],bytes[1],bytes[2],bytes[3],bytes[4],bytes[5],bytes[6],bytes[7],bytes[8],bytes[9],bytes[10],bytes[11],bytes[12],bytes[13],bytes[14],bytes[15]);
-  return String(id);
-}
+// ===================== HELPERS =====================
 
 bool isUuidV4(const String& value) {
   if (value.length() != 36) return false;
@@ -2954,220 +2400,4 @@ bool isUuidV4(const String& value) {
   return value[14] == '4' && (value[19] == '8' || value[19] == '9' ||
          value[19] == 'a' || value[19] == 'A' || value[19] == 'b' ||
          value[19] == 'B');
-}
-
-bool isCompleteQueueRecord(const String& payload) {
-  if (payload.length() < 2 || payload.length() > 1024 ||
-      payload[0] != '{' || payload[payload.length() - 1] != '}') return false;
-  const String deviceField = String("\"device_id\":\"") + provisionedDeviceId + "\"";
-  if (payload.indexOf(deviceField) < 0 ||
-      payload.indexOf("\"valid\":true") < 0 ||
-      payload.indexOf("\"mode\":\"analog\"") < 0) return false;
-
-  const String idKey = "\"reading_id\":\"";
-  const int idStart = payload.indexOf(idKey);
-  if (idStart < 0) return false;
-  const int valueStart = idStart + idKey.length();
-  const int idEnd = payload.indexOf('"', valueStart);
-  if (idEnd < 0 || !isUuidV4(payload.substring(valueStart, idEnd))) return false;
-
-  const String timestampKey = "\"timestamp\":\"";
-  const int timestampStart = payload.indexOf(timestampKey);
-  if (timestampStart < 0) return false;
-  const int isoStart = timestampStart + timestampKey.length();
-  const int timestampEnd = payload.indexOf('"', isoStart);
-  if (timestampEnd < 0) return false;
-  const String timestamp = payload.substring(isoStart, timestampEnd);
-  if (timestamp.length() != 20 || timestamp[4] != '-' || timestamp[7] != '-' ||
-      timestamp[10] != 'T' || timestamp[13] != ':' || timestamp[16] != ':' ||
-      timestamp[19] != 'Z') return false;
-
-  const int ntuKey = payload.indexOf("\"ntu_value\":");
-  if (ntuKey < 0) return false;
-  const char* ntuStart = payload.c_str() + ntuKey + strlen("\"ntu_value\":");
-  char* ntuEnd = nullptr;
-  const float ntu = strtof(ntuStart, &ntuEnd);
-  if (ntuEnd == ntuStart || (*ntuEnd != ',' && *ntuEnd != '}') ||
-      !std::isfinite(ntu) || ntu < 0.0f || ntu > AQUASENSE_NTU_MAX_VALUE) return false;
-
-  return payload.indexOf("\"water_status\":\"Good\"") >= 0 ||
-         payload.indexOf("\"water_status\":\"Warning\"") >= 0 ||
-         payload.indexOf("\"water_status\":\"Poor\"") >= 0 ||
-         payload.indexOf("\"water_status\":\"Uncalibrated\"") >= 0;
-}
-
-void quarantineQueueFile(const String& path) {
-  if (!LittleFS.exists("/queue/corrupt") && !LittleFS.mkdir("/queue/corrupt")) {
-    Serial.println("[QUEUE] Could not create quarantine directory");
-    return;
-  }
-  const int slash = path.lastIndexOf('/');
-  const String name = slash >= 0 ? path.substring(slash + 1) : path;
-  String destination = "/queue/corrupt/" + name + ".bad";
-  unsigned int suffix = 1;
-  while (LittleFS.exists(destination)) {
-    destination = "/queue/corrupt/" + name + "-" + String(suffix++) + ".bad";
-  }
-  if (LittleFS.rename(path, destination)) {
-    Serial.printf("[QUEUE] Moved malformed record to %s\n", destination.c_str());
-  } else {
-    Serial.printf("[QUEUE] Could not quarantine malformed record %s\n", path.c_str());
-  }
-}
-
-void recoverQueueFiles() {
-  File dir = LittleFS.open("/queue");
-  if (!dir || !dir.isDirectory()) return;
-  File entry = dir.openNextFile();
-  while (entry) {
-    String path = String(entry.name());
-    const size_t size = entry.size();
-    entry.close();
-    if (!path.startsWith("/")) path = "/queue/" + path;
-    if (path.endsWith(".tmp")) {
-      File staged = LittleFS.open(path, FILE_READ);
-      String payload;
-      if (staged && size <= 1024) payload = staged.readString();
-      if (staged) staged.close();
-      String finalPath = path.substring(0, path.length() - 4);
-      if (isCompleteQueueRecord(payload) && !LittleFS.exists(finalPath) &&
-          LittleFS.rename(path, finalPath)) {
-        Serial.printf("[QUEUE] Recovered staged record %s\n", finalPath.c_str());
-      } else {
-        quarantineQueueFile(path);
-      }
-    }
-    entry = dir.openNextFile();
-  }
-  dir.close();
-}
-
-bool enqueueReading(const String& readingId, unsigned long epoch) {
-  if (!storageOk) return false;
-  File dir = LittleFS.open("/queue");
-  if (!dir || !dir.isDirectory()) return false;
-  int count = 0;
-  File item = dir.openNextFile();
-  while (item) {
-    String name = String(item.name());
-    if (!item.isDirectory() && name.endsWith(".json")) count++;
-    item.close();
-    item = dir.openNextFile();
-  }
-  dir.close();
-  if (count >= AQUASENSE_MQTT_QUEUE_CAPACITY) {
-    Serial.printf("[QUEUE] Capacity reached (%u pending records)\n", AQUASENSE_MQTT_QUEUE_CAPACITY);
-    return false;
-  }
-
-  time_t ts = static_cast<time_t>(epoch);
-  struct tm utc;
-  gmtime_r(&ts, &utc);
-  char stamp[25];
-  strftime(stamp, sizeof(stamp), "%Y-%m-%dT%H:%M:%SZ", &utc);
-
-  const bool hasNtu = latestValid && std::isfinite(latestNtu)
-    && latestNtu >= 0.0f && latestNtu <= AQUASENSE_NTU_MAX_VALUE;
-  if (!hasNtu) return false;
-  String payload = "{\"device\":\"ESP32-S3\",\"device_id\":\"" + provisionedDeviceId +
-    "\",\"reading_id\":\"" + readingId + "\",\"timestamp\":\"" + String(stamp) +
-    "\",\"recorded_at\":\"" + String(stamp) +
-    "\",\"valid\":true,\"mode\":\"analog\",\"ntu_value\":" + String(latestNtu, 2) +
-    ",\"water_status\":\"" + classifyWaterQuality(latestNtu) +
-    "}";
-
-  char path[72];
-  char tempPath[76];
-  snprintf(path, sizeof(path), "/queue/%010lu-%s.json", epoch, readingId.c_str());
-  snprintf(tempPath, sizeof(tempPath), "%s.tmp", path);
-  if (LittleFS.exists(path) || LittleFS.exists(tempPath)) return false;
-
-  File record = LittleFS.open(tempPath, FILE_WRITE);
-  if (!record) return false;
-  size_t written = record.print(payload);
-  record.flush();
-  record.close();
-  if (written != payload.length() || !isCompleteQueueRecord(payload)) return false;
-  if (!LittleFS.rename(tempPath, path)) return false;
-  return true;
-}
-
-void syncReadingQueue() {
-  if (!storageOk) return;
-  const unsigned long now = millis();
-  if (now < nextQueueAttemptMs || WiFi.status() != WL_CONNECTED || !isTimeSynced() || !mqttClient.connected()) return;
-  File dir = LittleFS.open("/queue");
-  if (!dir || !dir.isDirectory()) return;
-  String oldest;
-  File entry = dir.openNextFile();
-  while (entry) {
-    String name = String(entry.name());
-    if (!name.startsWith("/")) name = "/queue/" + name;
-    if (!entry.isDirectory() && name.endsWith(".json") &&
-        (oldest.isEmpty() || name < oldest)) oldest = name;
-    entry.close();
-    entry = dir.openNextFile();
-  }
-  dir.close();
-  if (oldest.isEmpty()) return;
-  File record = LittleFS.open(oldest, FILE_READ);
-  if (!record) { nextQueueAttemptMs = now + RETRY_DELAY_MS; return; }
-  if (record.size() > 1024) {
-    record.close();
-    quarantineQueueFile(oldest);
-    nextQueueAttemptMs = millis() + 250;
-    return;
-  }
-  String payload = record.readString();
-  record.close();
-  if (!isCompleteQueueRecord(payload)) {
-    quarantineQueueFile(oldest);
-    nextQueueAttemptMs = millis() + 250;
-    return;
-  }
-  if (mqttClient.publish(deviceMqttTopic.c_str(), payload.c_str(), false)) {
-    if (LittleFS.remove(oldest)) {
-      Serial.printf("[MQTT] Published and removed %s\n", oldest.c_str());
-    } else {
-      Serial.printf("[QUEUE] Published %s but could not remove it; retry may be deduplicated\n", oldest.c_str());
-    }
-    nextQueueAttemptMs = millis() + 250;
-  } else {
-    nextQueueAttemptMs = millis() + RETRY_DELAY_MS;
-    Serial.printf("[MQTT] Publish failed; retained %s for retry\n", oldest.c_str());
-  }
-}
-
-void maintainMqttConnection() {
-  if (mqttClient.connected() || WiFi.status() != WL_CONNECTED) return;
-  const unsigned long now = millis();
-  if (now - lastMqttAttemptMs < AQUASENSE_MQTT_RECONNECT_INTERVAL_MS) return;
-  lastMqttAttemptMs = now;
-  if (!strlen(AQUASENSE_MQTT_USERNAME) || !strlen(AQUASENSE_MQTT_PASSWORD) ||
-      !strstr(AQUASENSE_MQTT_CA_CERT, "BEGIN CERTIFICATE") ||
-      strstr(AQUASENSE_MQTT_CA_CERT, "REPLACE WITH")) {
-    Serial.println("[MQTT] Configure username, password, and broker CA in mqtt_secrets.h");
-    return;
-  }
-  if (!isTimeSynced()) {
-    Serial.println("[MQTT] NTP not synced yet; TLS certificate validation may fail until time syncs");
-  }
-  IPAddress resolvedIp;
-  if (!WiFi.hostByName(AQUASENSE_MQTT_HOST, resolvedIp)) {
-    Serial.printf("[MQTT] DNS resolution failed for %s\n", AQUASENSE_MQTT_HOST);
-    return;
-  }
-  String clientId = "Aquasense-" + provisionedDeviceId.substring(0, 8);
-  Serial.printf("[MQTT] Connecting to %s (%s):%d\n",
-                AQUASENSE_MQTT_HOST, resolvedIp.toString().c_str(), AQUASENSE_MQTT_PORT);
-  if (mqttClient.connect(clientId.c_str(), AQUASENSE_MQTT_USERNAME, AQUASENSE_MQTT_PASSWORD)) {
-    Serial.println("[MQTT] TLS connection established");
-  } else {
-    const int state = mqttClient.state();
-    Serial.printf("[MQTT] Connect failed, state=%d (%s)\n", state,
-                  state == -2 ? "TCP/TLS connect failed" :
-                  state == -1 ? "connection timeout" :
-                  state == 4 ? "bad credentials" :
-                  state == 5 ? "not authorized" : "broker/network error");
-  }
 }

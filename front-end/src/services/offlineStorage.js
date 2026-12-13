@@ -5,10 +5,6 @@ import {
   matchesDevice,
   requireDeviceId,
 } from './deviceScope';
-import {
-  mergeCachedCycles,
-  mergeCachedReadings,
-} from './offlineCache';
 import { selectRepresentativeSensorReadings } from './sensorReadings';
 import {
   normalizeCalibratedNtuValue,
@@ -164,16 +160,6 @@ export async function deleteOfflineReading(deviceId, readingId) {
   });
 }
 
-export async function cacheCloudReadings(deviceId, readings) {
-  const scopedDeviceId = requireDeviceId(deviceId);
-  return serialize(async () => {
-    const current = await readDeviceRows(READINGS_KEY, scopedDeviceId);
-    const next = mergeCachedReadings(current, readings, scopedDeviceId);
-    await writeDeviceRows(READINGS_KEY, scopedDeviceId, next);
-    return next;
-  });
-}
-
 export async function saveOfflineReading(reading) {
   const deviceId = requireDeviceId(reading?.device_id);
   if (!reading || typeof reading.device_reading_id !== 'string' || !UUID_RE.test(reading.device_reading_id)) {
@@ -231,28 +217,6 @@ export async function saveOfflineReading(reading) {
     const next = pruneReadings([record, ...current]);
     await writeDeviceRows(READINGS_KEY, deviceId, next);
     return next;
-  });
-}
-
-export async function getUnsyncedOfflineReadings(deviceId) {
-  const rows = await getOfflineReadings(deviceId);
-  return rows
-    .filter((row) => !row.synced)
-    .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
-}
-
-export async function markOfflineReadingsSynced(deviceId, readingIds) {
-  const idSet = new Set(readingIds);
-  if (!idSet.size) return;
-  return serialize(async () => {
-    const current = await readDeviceRows(READINGS_KEY, deviceId);
-    const nowIso = new Date().toISOString();
-    const next = current.map((row) => (
-      idSet.has(row.device_reading_id)
-        ? { ...row, synced: true, synced_at: nowIso }
-        : row
-    ));
-    await writeDeviceRows(READINGS_KEY, deviceId, pruneReadings(next));
   });
 }
 
@@ -345,16 +309,6 @@ export async function getOfflineCycles(deviceId) {
   });
 }
 
-export async function cacheCloudCycles(deviceId, cycles) {
-  const scopedDeviceId = requireDeviceId(deviceId);
-  return serialize(async () => {
-    const current = await readDeviceRows(CYCLES_KEY, scopedDeviceId);
-    const next = mergeCachedCycles(current, cycles, scopedDeviceId);
-    await writeDeviceRows(CYCLES_KEY, scopedDeviceId, next);
-    return next;
-  });
-}
-
 export async function upsertOfflineCycle(cycle) {
   const deviceId = requireDeviceId(cycle?.device_id);
   if (!cycle || typeof cycle.id !== 'string'
@@ -376,43 +330,6 @@ export async function upsertOfflineCycle(cycle) {
     next = pruneCycles(next);
     await writeDeviceRows(CYCLES_KEY, deviceId, next);
     return next;
-  });
-}
-
-export async function getUnsyncedOfflineCycles(deviceId) {
-  const rows = await getOfflineCycles(deviceId);
-  return rows
-    .filter((row) => !row.synced)
-    .sort((a, b) => Date.parse(a.started_at) - Date.parse(b.started_at));
-}
-
-function cycleSyncState(cycle) {
-  return JSON.stringify([
-    cycle.start_operation_id,
-    cycle.completion_operation_id,
-    cycle.cancellation_operation_id,
-    cycle.status,
-    cycle.started_at,
-    cycle.completed_at,
-    cycle.cancelled_at,
-    cycle.initial_turbidity,
-    cycle.final_turbidity,
-    cycle.measurement_unit,
-  ]);
-}
-
-export async function markOfflineCyclesSynced(deviceId, acknowledgedCycles) {
-  if (!acknowledgedCycles.length) return;
-  const acknowledged = new Map(acknowledgedCycles.map((cycle) => [cycle.id, cycle]));
-  return serialize(async () => {
-    const current = await readDeviceRows(CYCLES_KEY, deviceId);
-    const next = current.map((row) => {
-      const submitted = acknowledged.get(row.id);
-      return submitted && cycleSyncState(row) === cycleSyncState(submitted)
-        ? { ...row, synced: true }
-        : row;
-    });
-    await writeDeviceRows(CYCLES_KEY, deviceId, next);
   });
 }
 
@@ -477,23 +394,6 @@ export async function clearOfflineAlert(deviceId, alertId) {
     const next = current.filter((item) => item.id !== alertId);
     await writeDeviceRows(ALERTS_KEY, deviceId, next);
     return next;
-  });
-}
-
-export async function getUnsyncedOfflineAlerts(deviceId) {
-  const rows = await getOfflineAlerts(deviceId);
-  return rows.filter((row) => row.event_type && !row.is_synced);
-}
-
-export async function markOfflineAlertsSynced(deviceId, alertIds) {
-  const idSet = new Set(alertIds);
-  if (!idSet.size) return;
-  return serialize(async () => {
-    const current = await readDeviceRows(ALERTS_KEY, deviceId);
-    const next = current.map((row) => (
-      idSet.has(row.id) ? { ...row, is_synced: true } : row
-    ));
-    await writeDeviceRows(ALERTS_KEY, deviceId, next);
   });
 }
 

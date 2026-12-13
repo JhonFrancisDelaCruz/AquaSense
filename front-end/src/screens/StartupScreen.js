@@ -1,7 +1,8 @@
 import React, { useEffect } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
-import Icon from '../components/Icon';
+import { Image, StyleSheet, Text, View } from 'react-native';
 import { getColors, useTheme } from '../constants/theme';
+
+const LOGO_SOURCE = require('../../assets/logo.jpg');
 
 export default function StartupScreen({ onComplete }) {
   const { dark } = useTheme();
@@ -19,11 +20,10 @@ export default function StartupScreen({ onComplete }) {
         <View style={[
           styles.logo,
           {
-            backgroundColor: dark ? palette.navBg : 'rgba(255,255,255,0.18)',
             borderColor: dark ? palette.border : 'transparent',
           },
         ]}>
-          <Icon name="droplets" size={66} color={palette.brandText} />
+          <Image source={LOGO_SOURCE} style={styles.logoImage} resizeMode="cover" />
         </View>
         <Text style={[styles.brand, { color: palette.brandText }]}>AquaSense</Text>
         <Text style={[styles.tagline, { color: palette.brandSubtext }]}>
@@ -44,10 +44,15 @@ const styles = StyleSheet.create({
   logo: {
     width: 116,
     height: 116,
-    borderRadius: 38,
+    borderRadius: 34,
     borderWidth: 1,
+    overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  logoImage: {
+    width: '100%',
+    height: '100%',
   },
   brand: {
     fontSize: 33,

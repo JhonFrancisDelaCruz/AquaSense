@@ -25,7 +25,7 @@
       "usesCleartextTraffic": true,
       "adaptiveIcon": {
         "foregroundImage": "./assets/icon.png",
-        "backgroundColor": "#0A2337"
+        "backgroundColor": "#0E1621"
       }
     },
     "web": {
@@ -33,16 +33,6 @@
     },
     "plugins": [
       "expo-router",
-      [
-        "react-native-ble-nitro/app.plugin.js",
-        {
-          "isBackgroundEnabled": false,
-          "modes": [
-            "central"
-          ],
-          "bluetoothAlwaysPermission": "Aquasense uses Bluetooth to configure ESP32 Wi-Fi and monitor water turbidity in offline mode."
-        }
-      ],
       [
         "expo-splash-screen",
         {
@@ -53,7 +43,6 @@
         }
       ],
       "expo-image",
-      "expo-secure-store",
       [
         "expo-navigation-bar",
         {
@@ -84,11 +73,9 @@
         "projectId": "a3ab8959-7acb-4188-866e-2617a6679556"
       }
     },
-    "runtimeVersion": {
-      "policy": "appVersion"
-    },
     "updates": {
-      "url": "https://u.expo.dev/a3ab8959-7acb-4188-866e-2617a6679556"
+      "enabled": false,
+      "checkAutomatically": "NEVER"
     },
     "icon": "./assets/icon.png"
   }

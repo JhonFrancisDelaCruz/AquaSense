@@ -79,7 +79,7 @@ export default function SettingsScreen({ onOpenAbout }) {
           <View style={[styles.dot, { backgroundColor: wifiApStatus === 'connected' ? palette.success : palette.danger }]} />
         </View>
         <Text style={[styles.description, { color: palette.mutedText, marginTop: 10 }]}>
-          Connect directly to the ESP32. No router or internet is needed.
+          Connect directly to Wi-Fi SSID AquaSense-ESP32 (192.168.4.1). No router or internet is needed.
         </Text>
         <Button
           title={connecting ? 'Connecting…' : activeDevice ? 'Reconnect' : 'Connect to ESP32'}

@@ -37,11 +37,11 @@ export function classifyDataError(error) {
   if (isNetworkFetchError(error)) {
     return {
       kind: 'network',
-      message: 'Could not reach the cloud service. Check your internet connection and retry.',
+      message: 'Could not reach the AquaSense ESP32. Check your Wi-Fi connection to AquaSense-ESP32 and retry.',
     };
   }
   return {
     kind: 'unknown',
-    message: 'The cloud request failed. Please retry.',
+    message: message || 'The local ESP32 request failed. Please retry.',
   };
 }

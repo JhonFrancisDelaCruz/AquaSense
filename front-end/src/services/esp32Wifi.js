@@ -45,6 +45,9 @@ async function requestJson(path, timeoutMs = 5000) {
       signal: controller.signal,
     });
     const payload = await response.json();
+    if (response.status === 503 && path.startsWith('/api/v1/readings/current') && payload && typeof payload === 'object' && 'valid' in payload) {
+      return payload;
+    }
     if (!response.ok) {
       throw new Error(payload?.error || `ESP32 returned HTTP ${response.status}.`);
     }
@@ -59,17 +62,45 @@ async function requestJson(path, timeoutMs = 5000) {
   }
 }
 
+export function newOperationId() {
+  const randomUuid = globalThis.crypto?.randomUUID;
+  if (typeof randomUuid === 'function') {
+    return randomUuid.call(globalThis.crypto).toLowerCase();
+  }
+  const bytes = new Uint8Array(16);
+  if (typeof globalThis.crypto?.getRandomValues === 'function') {
+    globalThis.crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < 16; i += 1) {
+      bytes[i] = Math.floor(Math.random() * 256);
+    }
+  }
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+export async function probeAquaSenseDevice(timeoutMs = 3000) {
+  const device = await requestJson('/api/v1/device', timeoutMs);
+  const deviceId = normalizeDeviceId(device?.device_id);
+  if (!DEVICE_ID_RE.test(deviceId || '')) {
+    throw new Error('The connected Wi-Fi network did not identify itself as a valid AquaSense ESP32.');
+  }
+  return { ...device, device_id: deviceId, ap_ssid: device.ap_ssid || AP_SSID };
+}
+
 export async function connectToAquaSenseWifi({ ssid = AP_SSID, password = AP_PASSWORD } = {}) {
+  try {
+    return await probeAquaSenseDevice(2500);
+  } catch {
+    // Not yet reachable on 192.168.4.1; request OS Wi-Fi connection.
+  }
   await requestNearbyWifiPermission();
   const native = getNativeWifiModule();
   await native.connectToWifi(ssid, password);
   try {
-    const device = await requestJson('/api/v1/device', 7000);
-    const deviceId = normalizeDeviceId(device?.device_id);
-    if (!DEVICE_ID_RE.test(deviceId || '')) {
-      throw new Error('The connected Wi-Fi network did not identify itself as a valid AquaSense ESP32.');
-    }
-    return { ...device, device_id: deviceId, ap_ssid: device.ap_ssid || ssid };
+    return await probeAquaSenseDevice(7000);
   } catch (error) {
     await native.disconnectWifi().catch(() => {});
     throw error;
@@ -117,9 +148,6 @@ export async function sendAquaSenseCycleAction(action, operationId, { deviceId }
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(operationId || '')) {
     throw new Error('A valid cycle operation ID is required.');
   }
-  if (!(await isAquaSenseWifiConnected())) {
-    throw new Error('Connect to AquaSense-ESP32 Wi-Fi before changing an offline filtration cycle.');
-  }
 
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 7000);
@@ -155,22 +183,33 @@ export async function sendAquaSenseCycleAction(action, operationId, { deviceId }
   }
 }
 
-export async function withAquaSenseCloudNetwork(task) {
-  if (typeof task !== 'function') throw new Error('A cloud task is required.');
-  if (!(await isAquaSenseWifiConnected())) return task();
+export async function getAquaSenseSensorSettings({ deviceId } = {}) {
+  return getAquaSenseWifiJson('/api/v1/sensor/settings', { deviceId, timeoutMs: 5000 });
+}
 
-  const native = getNativeWifiModule();
-  const released = await native.bindToDefaultNetwork();
-  if (!released) throw new Error('Android could not temporarily route cloud synchronization through the internet network.');
-
+export async function updateAquaSenseSensorSettings({ muddyNtu, clearNtu }) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 7000);
   try {
-    return await task();
-  } finally {
-    if (await native.isWifiConnected()) {
-      const restored = await native.bindToAquaSenseNetwork();
-      if (!restored) {
-        throw new Error('Cloud synchronization finished, but the direct AquaSense Wi-Fi route could not be restored. Reconnect Offline Mode.');
-      }
+    const response = await fetch(`${AP_BASE_URL}/api/v1/sensor/settings`, {
+      method: 'POST',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/x-www-form-urlencoded',
+        'Cache-Control': 'no-cache',
+      },
+      body: `muddy_ntu=${encodeURIComponent(String(muddyNtu))}&clear_ntu=${encodeURIComponent(String(clearNtu))}`,
+      signal: controller.signal,
+    });
+    const payload = await response.json();
+    if (!response.ok || payload?.success !== true) {
+      throw new Error(payload?.message || payload?.error || `ESP32 returned HTTP ${response.status}.`);
     }
+    return payload;
+  } catch (error) {
+    if (error?.name === 'AbortError') throw new Error('The ESP32 did not confirm the sensor settings in time.');
+    throw error;
+  } finally {
+    clearTimeout(timeout);
   }
 }
