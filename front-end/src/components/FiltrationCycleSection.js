@@ -2,10 +2,9 @@ import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Card from './Card';
 import { getColors, useTheme } from '../constants/theme';
-import { useAquasense } from '../services/useAquasense';
-import { estimateNtuCycleRecommendation } from '../services/filtrationRecommendation';
 import { getFiltrationCycles } from '../services/filtrationCycles';
 import { getValidCompletedCycles } from '../services/filtrationCycleRecords';
+import { useAquasense } from '../services/useAquasense';
 
 export default function FiltrationCycleSection() {
   const { dark } = useTheme();
@@ -30,7 +29,7 @@ export default function FiltrationCycleSection() {
         if (active) setCycles(Array.isArray(records) ? records : []);
       })
       .catch((loadError) => {
-        if (active) setError(loadError?.message || 'Could not load saved filtration measurements.');
+        if (active) setError(loadError?.message || 'Could not load saved filtration cycles.');
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -40,33 +39,25 @@ export default function FiltrationCycleSection() {
 
   const completedRecords = cycles.filter((cycle) => cycle?.status === 'completed');
   const completed = getValidCompletedCycles(completedRecords, activeDeviceId);
-  const recommendation = estimateNtuCycleRecommendation({ deviceId: activeDeviceId, cycles: completed });
-  const estimatedRemaining = recommendation.status === 'estimated'
-    || recommendation.status === 'target_reached'
-    ? recommendation.estimatedRemainingCycles
-    : null;
 
   return (
-    <Card title="Filtration Cycle Estimate" icon="repeat">
+    <Card title="Filtration Cycles" icon="repeat">
       <View style={styles.row}>
         <Text style={[styles.value, { color: colors.textStrong }]}>
-          {loading ? '…' : estimatedRemaining === null ? '—' : String(estimatedRemaining)}
+          {loading ? '…' : error ? '—' : String(completed.length)}
         </Text>
         <View style={styles.copy}>
-          <Text style={[styles.label, { color: colors.textStrong }]}>Estimated additional cycles</Text>
+          <Text style={[styles.label, { color: colors.textStrong }]}>Completed cycles</Text>
           <Text style={[styles.caption, { color: colors.mutedText }]}>
-            Based on saved completed-cycle NTU measurements.
+            Actual saved completed-cycle records for this device.
           </Text>
         </View>
       </View>
-      {error ? <Text accessibilityRole="alert" style={[styles.message, { color: colors.danger }]}>{error}</Text> : null}
-      {!error && !loading && estimatedRemaining === null ? (
-        <Text style={[styles.message, { color: colors.mutedText }]}>{recommendation.reason}</Text>
+      {error ? (
+        <Text accessibilityRole="alert" style={[styles.message, { color: colors.danger }]}>{error}</Text>
       ) : null}
-      {!error && estimatedRemaining !== null ? (
-        <Text style={[styles.message, { color: colors.mutedText }]}>
-          {recommendation.reason} This is an estimate, not a water-safety result.
-        </Text>
+      {!error && !loading && !activeDeviceId ? (
+        <Text style={[styles.message, { color: colors.mutedText }]}>Connect your AquaSense device to view its cycle count.</Text>
       ) : null}
     </Card>
   );
