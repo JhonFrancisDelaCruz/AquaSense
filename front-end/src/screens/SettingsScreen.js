@@ -108,8 +108,8 @@ export default function SettingsScreen({ onOpenAbout }) {
       </View>
 
       <SettingsGroup
-        title="SENSOR READINGS"
-        subtitle="View live measurements from the physical turbidity sensor"
+        title="SENSOR & RGB LIGHTS"
+        subtitle="Adjust sensor thresholds and view automatic ESP32 RGB light triggers"
         palette={palette}
       />
       <View style={styles.sectionWrap}>
