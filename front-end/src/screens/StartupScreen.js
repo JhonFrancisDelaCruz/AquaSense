@@ -130,14 +130,22 @@ export default function StartupScreen({ onComplete, ready = true }) {
     ]);
 
     let holdTimeout;
-    sequence.start(({ finished }) => {
-      if (finished) holdTimeout = setTimeout(() => setIntroDone(true), HOLD_MS);
-    });
 
-    return () => {
-      sequence.stop();
-      clearTimeout(holdTimeout);
-    };
+sequence.start(({ finished }) => {
+  if (finished) {
+    holdTimeout = setTimeout(() => {
+      setIntroDone(true);
+    }, HOLD_MS);
+  }
+});
+
+return () => {
+  sequence.stop();
+
+  if (holdTimeout) {
+    clearTimeout(holdTimeout);
+  }
+};
   }, [reduceMotion, reveal, rippleA.animation, rippleB.animation]);
 
   // Hand off only when the intro has played AND the app is ready.
