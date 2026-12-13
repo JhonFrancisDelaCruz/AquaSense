@@ -2,13 +2,13 @@ import React, { useEffect } from 'react';
 import { Image, StyleSheet, Text, View } from 'react-native';
 import { getColors, useTheme } from '../constants/theme';
 
-const LOGO_SOURCE = require('../../assets/logo.jpg');
+const LOGO_SOURCE = require('../../assets/logo.png');
 
 export default function StartupScreen({ onComplete }) {
   const { dark } = useTheme();
   const palette = getColors(dark);
 
-  // Keep a simple static brand screen. No entrance, ripple, bounce, or looping animation.
+  // Keep the startup screen static and brief.
   useEffect(() => {
     const timeout = setTimeout(() => onComplete?.(), 900);
     return () => clearTimeout(timeout);
@@ -17,15 +17,16 @@ export default function StartupScreen({ onComplete }) {
   return (
     <View style={[styles.screen, { backgroundColor: palette.brandSurface }]}>
       <View style={styles.brandGroup}>
-        <View style={[
-          styles.logo,
-          {
-            borderColor: dark ? palette.border : 'transparent',
-          },
-        ]}>
-          <Image source={LOGO_SOURCE} style={styles.logoImage} resizeMode="cover" />
-        </View>
-        <Text style={[styles.brand, { color: palette.brandText }]}>AquaSense</Text>
+        <Image
+          source={LOGO_SOURCE}
+          style={styles.logo}
+          resizeMode="contain"
+        />
+
+        <Text style={[styles.brand, { color: palette.brandText }]}>
+          AquaSense
+        </Text>
+
         <Text style={[styles.tagline, { color: palette.brandSubtext }]}>
           Water quality monitoring
         </Text>
@@ -40,19 +41,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  brandGroup: { alignItems: 'center' },
-  logo: {
-    width: 116,
-    height: 116,
-    borderRadius: 34,
-    borderWidth: 1,
-    overflow: 'hidden',
+  brandGroup: {
     alignItems: 'center',
-    justifyContent: 'center',
   },
-  logoImage: {
-    width: '100%',
-    height: '100%',
+  logo: {
+    width: 160,
+    height: 160,
   },
   brand: {
     fontSize: 33,
