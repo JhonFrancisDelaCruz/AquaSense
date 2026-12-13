@@ -25,7 +25,7 @@
 #define TURBIDITY_V_CLEAR_VOLTS 4.00f
 
 // NTU-first water-quality classification
-#define TURBIDITY_GOOD_MAX_NTU 205.0f
+#define TURBIDITY_GOOD_MAX_NTU 210.0f
 #define TURBIDITY_WARNING_MAX_NTU 500.0f
 
 // DFRobot SEN0189 quadratic polynomial defaults
