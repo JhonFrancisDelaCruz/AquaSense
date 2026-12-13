@@ -55,7 +55,6 @@ const researchers = [
   'Rachel Ruiz',
   'Angelyn P. Tabuada',
   'Jake Wally S. Retardo',
-  'John Mark R. Fajardo',
   'Jhon Chinric B. Elayron',
 ];
 
@@ -63,7 +62,7 @@ const limitations = [
   'The system monitors turbidity and does not measure every water quality parameter.',
   'Turbidity readings do not independently determine drinking-water safety.',
   'Sensor calibration is necessary for meaningful measurements.',
-  'Filtration cycles are manually started and completed.',
+  'Filtration cycle estimates require enough saved, completed-cycle NTU measurements.',
 ];
 
 function initialsFor(name) {
@@ -209,13 +208,19 @@ export default function AboutScreen({ onBack }) {
         </Card>
       </Section>
 
-      <Section kicker="TEAM" title="Researchers & Developer" palette={palette}>
+      <Section kicker="TEAM" title="Project Team" palette={palette}>
         <View style={styles.people}>
           <PersonCard
             name="Jhon Francis P. Dela Cruz"
-            role="Mobile Application & System Developer"
+            role="Mobile Application Developer"
             description="Responsible for the AquaSense mobile application and ESP32 local integration."
             developer
+            palette={palette}
+          />
+          <PersonCard
+            name="John Mark R. Fajardo"
+            role="Project Leader"
+            description="Leads the AquaSense research project."
             palette={palette}
           />
           {researchers.map((name) => (

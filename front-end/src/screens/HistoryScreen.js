@@ -59,14 +59,25 @@ export default function HistoryScreen() {
     .filter(Boolean)
     .reverse(), [readings]);
 
-  const clarityChartData = useMemo(() => readings
-    .map((reading) => {
-      const clarity = normalizeClarityPercentage(reading?.clarity_percentage);
-      if (clarity === null) return null;
-      return { id: reading.device_reading_id || reading.id, timestamp: reading.created_at, value: clarity };
-    })
-    .filter((point) => Number.isFinite(Date.parse(point.timestamp || '')))
-    .reverse(), [readings]);
+
+  const readingGroups = useMemo(() => {
+    const groups = new Map();
+    readings.forEach((reading) => {
+      const date = new Date(reading.created_at);
+      const key = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit',
+      }).format(date);
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(reading);
+    });
+    return [...groups.entries()].map(([key, items]) => ({
+      key,
+      label: new Date(`${key}T00:00:00+08:00`).toLocaleDateString('en-PH', {
+        timeZone: 'Asia/Manila', weekday: 'long', month: 'long', day: 'numeric', year: 'numeric',
+      }),
+      items,
+    }));
+  }, [readings]);
 
   const deleteOneReading = (reading) => {
     const readingId = reading.device_reading_id || reading.id;
@@ -144,37 +155,45 @@ export default function HistoryScreen() {
 
       <View style={[styles.card, { backgroundColor: palette.card, borderColor: palette.border }]}>
         <Text style={[styles.cardTitle, { color: palette.textStrong }]}>Turbidity Trend</Text>
-        <Text style={[styles.caption, { color: palette.mutedText }]}>Estimated turbidity in NTU</Text>
+        <Text style={[styles.caption, { color: palette.mutedText }]}>ESP32-reported turbidity in NTU</Text>
         {chartData.length ? (
           <TurbidityChart data={chartData} unit="NTU" minValue={0} maxValue={3000} />
         ) : (
-          <Text style={[styles.empty, { color: palette.mutedText }]}>No readings in this period.</Text>
+          <Text style={[styles.empty, { color: palette.mutedText }]}>No NTU readings in this period.</Text>
         )}
       </View>
 
       <View style={[styles.card, { backgroundColor: palette.card, borderColor: palette.border }]}>
-        <Text style={[styles.cardTitle, { color: palette.textStrong }]}>Water Clarity Trend</Text>
-        <Text style={[styles.caption, { color: palette.mutedText }]}>ESP32-reported clarity percentage</Text>
-        {clarityChartData.length ? (
-          <TurbidityChart data={clarityChartData} unit="%" minValue={0} maxValue={100} />
-        ) : (
-          <Text style={[styles.empty, { color: palette.mutedText }]}>No valid clarity percentages saved for this period.</Text>
-        )}
-      </View>
-
-      <View style={[styles.card, { backgroundColor: palette.card, borderColor: palette.border }]}>
-        <Text style={[styles.cardTitle, { color: palette.textStrong }]}>Recent Readings</Text>
-        {readings.slice(0, 50).map((reading) => (
-          <View key={String(reading.device_reading_id || reading.id)} style={[styles.readingRow, { borderTopColor: palette.border }]}>
-            <View style={styles.flex}>
-              <Text style={[styles.readingDate, { color: palette.textStrong }]}>
-                {new Date(reading.created_at).toLocaleString()}
-              </Text>
-              <Text style={[styles.caption, { color: palette.mutedText }]}>{reading.water_status || 'Uncalibrated'} · Clarity: {normalizeClarityPercentage(reading.clarity_percentage) === null ? 'Unavailable' : `${normalizeClarityPercentage(reading.clarity_percentage).toFixed(1)}%`}</Text>
-            </View>
-            <View style={styles.readingActions}><Text style={[styles.readingValue, { color: palette.textStrong }]}>{displayValue(reading)}</Text><Pressable onPress={() => deleteOneReading(reading)} accessibilityRole='button' accessibilityLabel='Delete this reading' style={[styles.deleteOne, { borderColor: palette.danger }]}><Text style={[styles.deleteOneText, { color: palette.danger }]}>Delete</Text></Pressable></View>
+        <View style={styles.recentHeader}>
+          <Text style={[styles.cardTitle, { color: palette.textStrong }]}>Readings by Date</Text>
+          <Text style={[styles.caption, { color: palette.mutedText }]}>{readings.length} records</Text>
+        </View>
+        {readingGroups.length ? readingGroups.map((group) => (
+          <View key={group.key} style={styles.dateGroup}>
+            <Text style={[styles.dateHeading, { color: palette.primary }]}>{group.label}</Text>
+            {group.items.map((reading) => {
+              const clarity = normalizeClarityPercentage(reading.clarity_percentage);
+              return (
+                <View key={String(reading.device_reading_id || reading.id)} style={[styles.readingRow, { borderTopColor: palette.border }]}>
+                  <View style={styles.flex}>
+                    <Text style={[styles.readingDate, { color: palette.textStrong }]}>
+                      {new Date(reading.created_at).toLocaleTimeString('en-PH', { timeZone: 'Asia/Manila', hour: '2-digit', minute: '2-digit' })}
+                    </Text>
+                    <Text style={[styles.caption, { color: palette.mutedText }]}>
+                      {reading.water_status || 'Uncalibrated'} · Clarity: {clarity === null ? 'Unavailable' : `${clarity.toFixed(1)}%`}
+                    </Text>
+                  </View>
+                  <View style={styles.readingActions}>
+                    <Text style={[styles.readingValue, { color: palette.textStrong }]}>{displayValue(reading)}</Text>
+                    <Pressable onPress={() => deleteOneReading(reading)} accessibilityRole="button" accessibilityLabel="Delete this reading" style={[styles.deleteOne, { borderColor: palette.danger }]}>
+                      <Text style={[styles.deleteOneText, { color: palette.danger }]}>Delete</Text>
+                    </Pressable>
+                  </View>
+                </View>
+              );
+            })}
           </View>
-        ))}
+        )) : <Text style={[styles.empty, { color: palette.mutedText }]}>No saved readings in this period.</Text>}
       </View>
       {notice ? <Text style={[styles.notice, { color: palette.mutedText }]}>{notice}</Text> : null}
     </ScrollView>
@@ -197,6 +216,9 @@ const styles = StyleSheet.create({
   cardTitle: { fontSize: 14, fontWeight: '700' },
   caption: { fontSize: 10, marginTop: 3 },
   empty: { fontSize: 12, marginTop: 15, lineHeight: 18 },
+  recentHeader: { marginBottom: 4 },
+  dateGroup: { marginTop: 14 },
+  dateHeading: { fontSize: 12, fontWeight: '800', marginBottom: 4 },
   readingRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 11, borderTopWidth: 1, marginTop: 8, gap: 10 },
   flex: { flex: 1 },
   readingDate: { fontSize: 11, fontWeight: '600' },

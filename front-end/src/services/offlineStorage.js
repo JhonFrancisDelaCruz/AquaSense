@@ -127,7 +127,9 @@ export async function getOfflineReadings(deviceId) {
         ntu_value: ntuValue,
         clarity_percentage: normalizeClarityPercentage(row.clarity_percentage),
       };
-      delete safeRow.raw_adc;
+      const rawAdc = Number(row.raw_adc);
+      if (Number.isInteger(rawAdc) && rawAdc >= 0 && rawAdc <= 4095) safeRow.raw_adc = rawAdc;
+      else delete safeRow.raw_adc;
       delete safeRow.turbidity_value;
       delete safeRow.sensor_voltage;
       delete safeRow.ntu_calibrated;
@@ -203,6 +205,7 @@ export async function saveOfflineReading(reading) {
               device_id: deviceId,
               ntu_value: ntuValue,
               clarity_percentage: clarityPercentage,
+              ...(Number.isInteger(Number(reading.raw_adc)) && Number(reading.raw_adc) >= 0 && Number(reading.raw_adc) <= 4095 ? { raw_adc: Number(reading.raw_adc) } : {}),
               water_status: waterStatus,
               created_at: reading.created_at,
               data_source: 'physical_sensor',
@@ -222,6 +225,7 @@ export async function saveOfflineReading(reading) {
       device_id: deviceId,
       ntu_value: ntuValue,
       clarity_percentage: clarityPercentage,
+      ...(Number.isInteger(Number(reading.raw_adc)) && Number(reading.raw_adc) >= 0 && Number(reading.raw_adc) <= 4095 ? { raw_adc: Number(reading.raw_adc) } : {}),
       water_status: waterStatus,
       created_at: reading.created_at,
       data_source: 'physical_sensor',
