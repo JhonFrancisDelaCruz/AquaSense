@@ -22,7 +22,6 @@
         "android.permission.ACCESS_FINE_LOCATION",
         "android.permission.CHANGE_NETWORK_STATE"
       ],
-      "usesCleartextTraffic": true,
       "adaptiveIcon": {
         "foregroundImage": "./assets/icon.png",
         "backgroundColor": "#0E1621"
