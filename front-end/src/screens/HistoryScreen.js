@@ -164,6 +164,16 @@ export default function HistoryScreen() {
       </View>
 
       <View style={[styles.card, { backgroundColor: palette.card, borderColor: palette.border }]}>
+        <Text style={[styles.cardTitle, { color: palette.textStrong }]}>Turbidity Trend</Text>
+        <Text style={[styles.caption, { color: palette.mutedText }]}>ESP32-reported turbidity in NTU</Text>
+        {chartData.length ? (
+          <TurbidityChart data={chartData} unit="NTU" minValue={0} maxValue={3000} />
+        ) : (
+          <Text style={[styles.empty, { color: palette.mutedText }]}>No NTU readings in this period.</Text>
+        )}
+      </View>
+
+      <View style={[styles.card, { backgroundColor: palette.card, borderColor: palette.border }]}>
         <View style={styles.recentHeader}>
           <Text style={[styles.cardTitle, { color: palette.textStrong }]}>Readings by Date</Text>
           <Text style={[styles.caption, { color: palette.mutedText }]}>{readings.length} records</Text>
