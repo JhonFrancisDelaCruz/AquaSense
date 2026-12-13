@@ -19,7 +19,7 @@ import { recordAlertEvent } from './alertEvents';
 import { useDevice } from './deviceContext';
 import { filterDeviceRecords } from './deviceScope';
 import { mergeSensorReadings } from './sensorReadings';
-import { normalizeNtuValue } from './ntuMeasurements';
+import { normalizeClarityPercentage, normalizeNtuValue } from './ntuMeasurements';
 import {
   connectToAquaSenseWifi,
   disconnectAquaSenseWifi,
@@ -184,6 +184,7 @@ export function AquasenseProvider({ children }) {
         device_reading_id: readingId,
         device_id: deviceId,
         ntu_value: ntuValue,
+        clarity_percentage: normalizeClarityPercentage(reading?.clarity_percentage),
         water_status: waterStatus,
         created_at: createdAt,
         data_source: 'physical_sensor',

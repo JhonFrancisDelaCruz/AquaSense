@@ -2,6 +2,7 @@ import {
   formatNtuValue,
   getTurbidityProgressWidth,
   normalizeCalibratedNtuValue,
+  normalizeClarityPercentage,
   normalizeNtuValue,
 } from './ntuMeasurements.js';
 
@@ -39,4 +40,13 @@ Deno.test('measurement bar uses the received NTU value and measured responsive w
     }
   }
   assert(getTurbidityProgressWidth(320, null) === 0, 'missing NTU must not fill the bar');
+});
+
+Deno.test('accepts only the sensor-provided clarity percentage range', () => {
+  assert(normalizeClarityPercentage(0) === 0, 'zero percent is valid');
+  assert(normalizeClarityPercentage(42.5) === 42.5, 'received percentage is preserved without recalculation');
+  assert(normalizeClarityPercentage('100') === 100, 'numeric string percentage is accepted');
+  for (const value of [null, undefined, '', 'invalid', -0.1, 100.1, Infinity, NaN]) {
+    assert(normalizeClarityPercentage(value) === null, `${String(value)} must be unavailable`);
+  }
 });
