@@ -17,23 +17,18 @@
 #define RGB_BLUE_PIN 7
 #define AQUASENSE_RGB_COMMON_ANODE 0
 
-// This board has one analog turbidity output connected to GPIO4.
-// The legacy BLE mode characteristic is retained and reports analog mode.
-
 // 10 kOhm and 5.1 kOhm in series from sensor AO to GPIO4; 20 kOhm from GPIO4 to GND.
 // The sensor-output to ADC-input multiplier is (10k + 5.1k + 20k) / 20k = 1.755.
 #define TURBIDITY_DIVIDER_MULTIPLIER 1.755f
-// Mean of your clean-water readings: 3.90V, 3.91V, 3.92V.
-// This is the firmware's clean-water reference for the NTU voltage correction.
-#define TURBIDITY_V_CLEAR_VOLTS 3.91f
 
-// NTU-first water-quality classification. Provisional project indicators only;
-// validate these thresholds against known turbidity reference solutions.
-#define TURBIDITY_GOOD_MAX_NTU 100.0f
-#define TURBIDITY_WARNING_MAX_NTU 500.0f
-// Sensor voltage is acquired internally only to calculate NTU.
+// Calibrated to your sensor's actual clean-water output (~3.998V)
+#define TURBIDITY_V_CLEAR_VOLTS 4.00f
 
-// Legacy SEN0189 polynomial defaults. Override curve and limits only with known-NTU standards.
+// NTU-first water-quality classification
+#define TURBIDITY_GOOD_MAX_NTU 60.0f
+#define TURBIDITY_WARNING_MAX_NTU 490.0f
+
+// DFRobot SEN0189 quadratic polynomial defaults
 #ifndef TURBIDITY_NTU_REFERENCE_CLEAR_VOLTS
   #define TURBIDITY_NTU_REFERENCE_CLEAR_VOLTS 4.20f
 #endif
@@ -59,23 +54,17 @@
 #define TURBIDITY_MEDIAN_WINDOW_SIZE 3U
 #define TURBIDITY_MAX_SPREAD_MV 180
 #define TURBIDITY_MAX_STEP_VOLTS 0.18f
-// Median + trimmed averaging reject spikes; a faster EMA shortens step response.
-#define TURBIDITY_EMA_ALPHA 0.65f
-// Each 50-sample window is about 250 ms; two stable windows reduce settle delay.
+#define TURBIDITY_EMA_ALPHA 0.15f
 #define TURBIDITY_STABILITY_WINDOWS 2U
 #define TURBIDITY_RAIL_LOW_MV 50
 #define TURBIDITY_RAIL_HIGH_MV 3200
 
-// The firmware always reports calculated NTU. This flag only identifies whether
-// the conversion curve has been validated against known NTU standards.
 #ifndef TURBIDITY_NTU_CALIBRATED
   #define TURBIDITY_NTU_CALIBRATED 0
 #endif
 #if TURBIDITY_NTU_CALIBRATED != 0 && TURBIDITY_NTU_CALIBRATED != 1
   #error "TURBIDITY_NTU_CALIBRATED must be 0 or 1."
 #endif
-
-
 
 // BLE GATT protocol
 #define AQUASENSE_BLE_NAME "Aquasense-ESP32"

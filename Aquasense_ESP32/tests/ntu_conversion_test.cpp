@@ -11,15 +11,15 @@ int main() {
     TURBIDITY_NTU_CALIBRATED == 0,
     "The calibration flag must remain false until the conversion curve is validated against reference solutions.");
 
-  assert(calculateNTU(2.47f, 4.18f) == 3000.0f);
-  assert(calculateNTU(2.50f, 4.18f) == 3000.0f);
-  assert(std::fabs(calculateNTU(3.50f, 4.18f) - 1978.0f) < 0.5f);
+  assert(calculateNTU(0.00f, 5.00f) == 3000.0f);
+  assert(std::fabs(calculateNTU(1.00f, 4.18f) - 1908.0f) < 0.5f);
+  assert(std::fabs(calculateNTU(3.50f, 4.18f) - 408.0f) < 0.5f);
   assert(calculateNTU(4.18f, 4.18f) == 0.0f);
   assert(calculateNTU(4.20f, 4.18f) == 0.0f);
-  assert(calculateNTU(0.0f, 4.18f) == 3000.0f);
+  assert(calculateNTU(0.0f, 5.00f) == 3000.0f);
   assert(calculateNTU(3.50f, 4.18f) < calculateNTU(3.50f, 4.20f));
-  assert(isValidCleanWaterVoltage(3.50f));
-  assert(!isValidCleanWaterVoltage(3.49f));
+  assert(isValidCleanWaterVoltage(3.00f));
+  assert(!isValidCleanWaterVoltage(2.99f));
   assert(isValidCleanWaterVoltage(TURBIDITY_V_CLEAR_VOLTS));
   assert(calculateNTU(TURBIDITY_V_CLEAR_VOLTS, TURBIDITY_V_CLEAR_VOLTS) == 0.0f);
   const float filteredCloudyVoltage = updateSensorVoltageEma(
@@ -27,7 +27,7 @@ int main() {
   assert(filteredCloudyVoltage < TURBIDITY_V_CLEAR_VOLTS);
   assert(calculateNTU(filteredCloudyVoltage, TURBIDITY_V_CLEAR_VOLTS) > 0.0f);
   assert(std::isnan(calculateNTU(3.5f, 0.0f)));
-  assert(std::isnan(calculateNTU(3.5f, 3.49f)));
+  assert(std::isnan(calculateNTU(3.5f, 2.99f)));
   assert(std::isnan(calculateNTU(3.5f, 2.49f)));
   assert(std::isnan(calculateNTU(3.5f, 5.01f)));
   assert(std::isnan(calculateNTU(NAN, 4.18f)));

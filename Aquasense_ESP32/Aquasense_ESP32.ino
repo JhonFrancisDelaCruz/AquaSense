@@ -2241,12 +2241,33 @@ void filterSensorReadings() {
     latestClarityPercentage = NAN;
     if (latestValid) latestStatusStr = "Uncalibrated";
   }
+
+  // Serial Monitor diagnostic output
+  const float gpio4Volts = std::isfinite(latestGpio4Mv) ? (latestGpio4Mv / 1000.0f) : NAN;
   if (latestValid && std::isfinite(latestNtu)) {
-    Serial.printf("[SENSOR] ntu=%.2f status=%s\n", latestNtu, latestStatusStr);
+    Serial.printf(
+      "[SENSOR] NTU=%.2f | Clarity=%.1f%% | SensorV=%.3fV (Raw=%.3fV) | GPIO4=%.3fV | ClearRef=%.3fV | Status=%s\n",
+      latestNtu,
+      latestClarityPercentage,
+      latestFilteredSensorV,
+      latestSensorV,
+      gpio4Volts,
+      cleanWaterReferenceVolts,
+      latestStatusStr
+    );
   } else {
-    Serial.printf("[SENSOR] ntu=-- status=%s\n", latestStatusStr);
+    Serial.printf(
+      "[SENSOR] NTU=-- | Clarity=-- | SensorV=%.3fV | GPIO4=%.3fV | ClearRef=%.3fV | Status=%s\n",
+      latestSensorV,
+      gpio4Volts,
+      cleanWaterReferenceVolts,
+      latestStatusStr
+    );
   }
 }
+
+
+
 
 // ===================== CLASSIFICATION =====================
 
@@ -2342,29 +2363,43 @@ void updateOLED() {
   }
 
   // Water cleanliness progress bar (1-100%)
-  display.drawRect(0, 36, 128, 7, SSD1306_WHITE);
+  display.drawRect(0, 32, 128, 7, SSD1306_WHITE);
   if (hasValidReading) {
     const int fillW = (cleanPct * 124) / 100;
     if (fillW > 0) {
-      display.fillRect(2, 38, fillW, 3, SSD1306_WHITE);
+      display.fillRect(2, 34, fillW, 3, SSD1306_WHITE);
     }
   }
 
   display.setTextSize(1);
-  display.setCursor(0, 47);
+  display.setCursor(0, 41);
   if (!hasValidReading) {
     display.print(!strcmp(latestStatusStr, "STABILIZING") ? "Status: STABILIZING" : "Sensor: waiting");
   } else {
     display.printf("Status: %s", latestStatusStr);
   }
 
+  // Sensor output voltage (before the divider), for checking and calibration.
+  const float shownVolts = std::isfinite(latestFilteredSensorV) ? latestFilteredSensorV : latestSensorV;
+  // Hold the shown value until it moves by at least 0.01 V, to stop flicker.
+  static float heldVolts = NAN;
+  if (!std::isfinite(shownVolts) || !std::isfinite(heldVolts) || fabsf(shownVolts - heldVolts) >= 0.01f) {
+    heldVolts = shownVolts;
+  }
+  display.setCursor(0, 49);
+  if (std::isfinite(heldVolts)) {
+    display.printf("Voltage: %.2f V", heldVolts);
+  } else {
+    display.print("Voltage: -- V");
+  }
+
   const char* cycleLabel = localCycleActive ? "ACTIVE" :
     (localCycleState == "completed" ? "DONE" :
      localCycleState == "cancelled" ? "CANCEL" : "IDLE");
-  display.setCursor(0, 56);
+  display.setCursor(0, 57);
   display.printf("Cycle: %s", cycleLabel);
   if (appConnected) {
-    display.setCursor(82, 56);
+    display.setCursor(82, 57);
     display.print("LINK:OK");
   }
   display.display();

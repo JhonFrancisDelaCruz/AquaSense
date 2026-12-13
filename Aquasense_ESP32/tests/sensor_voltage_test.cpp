@@ -15,12 +15,12 @@ int main() {
   assert(maxGpioVoltageAtFiveVoltsWithFivePercentResistors < 3.1f);
 
   assert(std::fabs(updateSensorVoltageEma(NAN, 3.72f, TURBIDITY_EMA_ALPHA) - 3.72f) < 0.0001f);
-  assert(std::fabs(updateSensorVoltageEma(3.72f, 3.70f, TURBIDITY_EMA_ALPHA) - 3.707f) < 0.0001f);
+  assert(std::fabs(updateSensorVoltageEma(3.72f, 3.70f, TURBIDITY_EMA_ALPHA) - 3.717f) < 0.0001f);
   float stepResponse = 3.72f;
   for (int i = 0; i < 3; i++) {
     stepResponse = updateSensorVoltageEma(stepResponse, 3.70f, TURBIDITY_EMA_ALPHA);
   }
-  assert(std::fabs(stepResponse - 3.70086f) < 0.0001f);
+  assert(std::fabs(stepResponse - 3.71228f) < 0.0001f);
   assert(medianOfThree(1000, 1010, 4095) == 1010);
   assert(medianOfThree(4095, 1000, 1010) == 1010);
   assert(medianOfThree(1010, 4095, 1000) == 1010);
