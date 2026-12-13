@@ -40,17 +40,6 @@ export default function MonitorScreen() {
     .sort((left, right) => Date.parse(left.timestamp) - Date.parse(right.timestamp)),
   [activeReadings]);
 
-  const clarityChartData = useMemo(() => activeReadings
-    .map((reading) => {
-      const clarity = normalizeClarityPercentage(reading?.clarity_percentage);
-      const timestamp = reading?.created_at;
-      if (clarity === null || !Number.isFinite(Date.parse(timestamp || ''))) return null;
-      return { id: reading.device_reading_id || reading.id, timestamp, value: clarity };
-    })
-    .filter(Boolean)
-    .sort((left, right) => Date.parse(left.timestamp) - Date.parse(right.timestamp)),
-  [activeReadings]);
-
   const connected = wifiApStatus === 'connected';
 
   return (
@@ -86,20 +75,6 @@ export default function MonitorScreen() {
         ) : (
           <Text style={[styles.chartEmpty, { color: palette.mutedText }]}>
             Waiting for NTU readings from the ESP32.
-          </Text>
-        )}
-      </View>
-
-      <View style={[styles.chartCard, { backgroundColor: palette.card, borderColor: palette.border }]}>
-        <View style={styles.chartHeading}>
-          <Text style={[styles.chartTitle, { color: palette.textStrong }]}>Water Clarity Trend</Text>
-          <Text style={[styles.chartSubtitle, { color: palette.mutedText }]}>ESP32-reported clarity · %</Text>
-        </View>
-        {clarityChartData.length ? (
-          <TurbidityChart data={clarityChartData} unit="%" minValue={0} maxValue={100} maxGapMs={300000} />
-        ) : (
-          <Text style={[styles.chartEmpty, { color: palette.mutedText }]}>
-            Clarity percentage is unavailable until the ESP32 provides a valid value.
           </Text>
         )}
       </View>
