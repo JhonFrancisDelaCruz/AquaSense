@@ -65,7 +65,7 @@ export default function SettingsScreen({ onOpenAbout }) {
         <Text style={[styles.brandKicker, { color: palette.primary }]}>AQUASENSE</Text>
         <Text style={[styles.title, { color: palette.textStrong }]}>Settings</Text>
         <Text style={[styles.subtitle, { color: palette.mutedText }]}>
-          Manage your ESP32 Wi-Fi connection, RGB LED thresholds, and app appearance.
+          Manage your ESP32 Wi-Fi connection, sensor readings, and app appearance.
         </Text>
       </View>
 
@@ -108,8 +108,8 @@ export default function SettingsScreen({ onOpenAbout }) {
       </View>
 
       <SettingsGroup
-        title="SENSOR & RGB LIGHTS"
-        subtitle="Capture clear and cloudy reference readings to set the ESP32 LED thresholds"
+        title="SENSOR READINGS"
+        subtitle="View live measurements from the physical turbidity sensor"
         palette={palette}
       />
       <View style={styles.sectionWrap}>
