@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import Button from './Button';
 import Card from './Card';
@@ -29,16 +29,14 @@ export default function SensorCalibrationSection() {
   const { dark } = useTheme();
   const palette = getColors(dark);
 
-  const [clearInput, setClearInput] = useState(String(sensorSettings?.clearNtu ?? 100));
-  const [muddyInput, setMuddyInput] = useState(String(sensorSettings?.muddyNtu ?? 500));
+  const [draftClear, setDraftClear] = useState(null);
+  const [draftMuddy, setDraftMuddy] = useState(null);
   const [saving, setSaving] = useState(false);
   const [statusMessage, setStatusMessage] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
 
-  useEffect(() => {
-    setClearInput(String(sensorSettings?.clearNtu ?? 100));
-    setMuddyInput(String(sensorSettings?.muddyNtu ?? 500));
-  }, [sensorSettings?.clearNtu, sensorSettings?.muddyNtu]);
+  const clearInput = draftClear ?? String(sensorSettings?.clearNtu ?? 100);
+  const muddyInput = draftMuddy ?? String(sensorSettings?.muddyNtu ?? 500);
 
   const ntu = normalizeCalibratedNtuValue(activeLatest);
   const connected = wifiApStatus === 'connected' && wifiApSensorValid;
@@ -58,12 +56,12 @@ export default function SensorCalibrationSection() {
     setStatusMessage('');
     setErrorMessage('');
     try {
-      const saved = await updateSensorSettings({
+      await updateSensorSettings({
         clearNtu: clearInput,
         muddyNtu: muddyInput,
       });
-      setClearInput(String(saved.clearNtu));
-      setMuddyInput(String(saved.muddyNtu));
+      setDraftClear(null);
+      setDraftMuddy(null);
       setStatusMessage('Sensor thresholds saved to ESP32.');
     } catch (error) {
       setErrorMessage(error?.message || 'Could not save sensor thresholds to ESP32.');
@@ -73,8 +71,8 @@ export default function SensorCalibrationSection() {
   };
 
   const handleReset = () => {
-    setClearInput('100');
-    setMuddyInput('500');
+    setDraftClear('100');
+    setDraftMuddy('500');
     setStatusMessage('');
     setErrorMessage('');
   };
@@ -102,12 +100,12 @@ export default function SensorCalibrationSection() {
           <StepButton
             label="-10"
             palette={palette}
-            onPress={() => adjustValue(setClearInput, clearInput, -10, 0, 2990)}
+            onPress={() => adjustValue(setDraftClear, clearInput, -10, 0, 2990)}
           />
           <TextInput
             value={clearInput}
             onChangeText={(text) => {
-              setClearInput(text);
+              setDraftClear(text);
               setStatusMessage('');
               setErrorMessage('');
             }}
@@ -117,7 +115,7 @@ export default function SensorCalibrationSection() {
           <StepButton
             label="+10"
             palette={palette}
-            onPress={() => adjustValue(setClearInput, clearInput, 10, 0, 2990)}
+            onPress={() => adjustValue(setDraftClear, clearInput, 10, 0, 2990)}
           />
         </View>
       </View>
@@ -131,12 +129,12 @@ export default function SensorCalibrationSection() {
           <StepButton
             label="-25"
             palette={palette}
-            onPress={() => adjustValue(setMuddyInput, muddyInput, -25, 10, 3000)}
+            onPress={() => adjustValue(setDraftMuddy, muddyInput, -25, 10, 3000)}
           />
           <TextInput
             value={muddyInput}
             onChangeText={(text) => {
-              setMuddyInput(text);
+              setDraftMuddy(text);
               setStatusMessage('');
               setErrorMessage('');
             }}
@@ -146,7 +144,7 @@ export default function SensorCalibrationSection() {
           <StepButton
             label="+25"
             palette={palette}
-            onPress={() => adjustValue(setMuddyInput, muddyInput, 25, 10, 3000)}
+            onPress={() => adjustValue(setDraftMuddy, muddyInput, 25, 10, 3000)}
           />
         </View>
       </View>
