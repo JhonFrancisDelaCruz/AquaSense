@@ -34,8 +34,9 @@ function latestContinuousSession(readings) {
     const clarity = normalizeClarityPercentage(reading?.clarity_percentage);
     const timestamp = Date.parse(reading?.created_at || '');
     if (clarity === null || !Number.isFinite(timestamp)) return;
-    const identity = reading.device_reading_id || reading.reading_id || reading.id
-      || `${timestamp}:${clarity}`;
+    // Polling can return the same firmware sample more than once. Treat identical
+    // timestamps as one observation so repeated polls cannot fake a stable window.
+    const identity = String(timestamp);
     const existing = unique.get(String(identity));
     if (!existing || timestamp >= existing.timestamp) {
       unique.set(String(identity), { clarity_percentage: clarity, created_at: reading.created_at, timestamp });
