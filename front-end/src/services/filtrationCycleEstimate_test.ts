@@ -55,3 +55,19 @@ Deno.test("insufficient readings remain unavailable", () => {
   const result = estimatePossibleFiltrationCycles(readings([50, 51, 50, 49, 50, 60]));
   assert(result.minimum === null && result.maximum === null, "at least ten readings are required");
 });
+
+Deno.test("repeated polls of the same firmware timestamp count as one observation", () => {
+  const repeated = readings([50, 51, 50, 49, 50, 62, 63, 62, 61, 62]);
+  const duplicates = repeated.flatMap((reading) => [
+    reading,
+    { ...reading, id: `${reading.id}-duplicate` },
+  ]);
+  const result = estimatePossibleFiltrationCycles(duplicates);
+  assert(result.minimum === 1 && result.maximum === 2, "duplicate polls must not inflate the sample count or change the estimate");
+  const onlyDuplicates = repeated.slice(0, 5).flatMap((reading) => [
+    reading,
+    { ...reading, id: `${reading.id}-duplicate` },
+  ]);
+  const insufficient = estimatePossibleFiltrationCycles(onlyDuplicates);
+  assert(insufficient.minimum === null, "five unique timestamps must not become ten observations");
+});
