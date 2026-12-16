@@ -67,7 +67,9 @@ export default function FiltrationEffectivenessSection() {
   const beforeReading = readings.find((reading) => readingId(reading) === beforeId) || null;
   const afterReading = readings.find((reading) => readingId(reading) === afterId) || null;
   const comparison = compareFiltrationReadings(beforeReading, afterReading);
-  const ready = Boolean(beforeReading && afterReading && beforeId !== afterId);
+  const isChronological = Boolean(beforeReading && afterReading
+    && Date.parse(afterReading.created_at) > Date.parse(beforeReading.created_at));
+  const ready = Boolean(beforeReading && afterReading && beforeId !== afterId && isChronological);
   const ntuResult = comparison?.ntuReduction;
   const clarityResult = comparison?.clarityChange;
   const resultTone = ntuResult === null || ntuResult === undefined
@@ -158,7 +160,7 @@ export default function FiltrationEffectivenessSection() {
               {beforeId === afterId ? <Text style={[styles.caption, { color: colors.danger }]}>Choose two different readings.</Text> : null}
             </View>
           ) : (
-            <Text style={[styles.empty, { color: beforeId && afterId && beforeId === afterId ? colors.danger : colors.mutedText }]}>{beforeId && afterId && beforeId === afterId ? 'Choose two different saved readings.' : 'Choose a before and an after reading to see the measured change.'}</Text>
+            <Text style={[styles.empty, { color: beforeId && afterId && beforeId === afterId ? colors.danger : colors.mutedText }]}>{beforeId && afterId && beforeId === afterId ? 'Choose two different saved readings.' : beforeReading && afterReading && !isChronological ? 'The after reading must have a later timestamp than the before reading.' : 'Choose a before and an after reading to see the measured change.'}</Text>
           )}
         </>
       )}
