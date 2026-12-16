@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import TurbidityChart from '../components/TurbidityChart';
+import FiltrationEffectivenessSection from '../components/FiltrationEffectivenessSection';
 import { useSafeTopInset } from '../components/Header';
 import { getColors, useTheme } from '../constants/theme';
 import { useAquasense } from '../services/useAquasense';
@@ -181,6 +182,8 @@ export default function HistoryScreen() {
           <Text style={[styles.empty, { color: palette.mutedText }]}>No clarity readings in this period.</Text>
         )}
       </View>
+
+      <FiltrationEffectivenessSection />
 
       <View style={[styles.card, { backgroundColor: palette.card, borderColor: palette.border }]}>
         <View style={styles.recentHeader}>
