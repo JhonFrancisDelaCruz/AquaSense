@@ -158,7 +158,7 @@ export default function FiltrationEffectivenessSection() {
               {beforeId === afterId ? <Text style={[styles.caption, { color: colors.danger }]}>Choose two different readings.</Text> : null}
             </View>
           ) : (
-            <Text style={[styles.empty, { color: colors.mutedText }]}>Choose a before and an after reading to see the measured change.</Text>
+            <Text style={[styles.empty, { color: beforeId && afterId && beforeId === afterId ? colors.danger : colors.mutedText }]}>{beforeId && afterId && beforeId === afterId ? 'Choose two different saved readings.' : 'Choose a before and an after reading to see the measured change.'}</Text>
           )}
         </>
       )}
